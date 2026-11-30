@@ -153,14 +153,22 @@ async function hashPw(username: string, pw: string): Promise<string> {
 }
 
 const ADMIN_PHONES: Record<string, string> = { admin: '2222', admin1: '3333' };
+// Team leaders' phone-login digits, alphabetical by crew (2222 / 3333 stay with
+// the admins). Same values as public.app_accounts on Supabase.
+const TL_PHONES: Record<string, string> = {
+  'tl.abel': '1111', 'tl.anthony': '4444', 'tl.electrical': '5555', 'tl.foreman': '6666',
+  'tl.gerry': '7777', 'tl.jason': '8888', 'tl.jerry': '9999', 'tl.junie': '1010',
+  'tl.mepf': '1212', 'tl.nante': '1313', 'tl.plustering': '1414', 'tl.rico': '1515',
+  'tl.scaffolding': '1616',
+};
 
 async function localAccounts(): Promise<LocalAccount[]> {
   const raw = localStorage.getItem(LOCAL_KEY);
   if (raw) {
-    // Older dev stores: give admin / admin1 their phone-login digits once.
+    // Older dev stores: give admins and team leaders their phone-login digits once.
     const list = (JSON.parse(raw) as LocalAccount[]).map((a) => ({
       ...a,
-      phone: a.phone || ADMIN_PHONES[a.username] || '',
+      phone: a.phone || ADMIN_PHONES[a.username] || TL_PHONES[a.username] || '',
     }));
     return list;
   }
@@ -170,7 +178,7 @@ async function localAccounts(): Promise<LocalAccount[]> {
     { username: 'carloongos23@gmail.com', displayName: 'Carlo Ongos', role: 'manager', crewId: null, phone: '', active: true },
     ...LOCAL_CREWS.map((c) => ({
       username: `tl.${c.toLowerCase()}`, displayName: `${c} Team Leader`,
-      role: 'team_leader' as Role, crewId: c, phone: '', active: true,
+      role: 'team_leader' as Role, crewId: c, phone: TL_PHONES[`tl.${c.toLowerCase()}`] ?? '', active: true,
     })),
   ];
   const out: LocalAccount[] = [];

@@ -24,6 +24,7 @@ import { authApi, useAuth } from './auth';
 import type { Role, Session } from './auth';
 import SyncBadge from './components/SyncBadge';
 import WorkBell from './components/WorkBell';
+import SiteQrModal from './components/SiteQrModal';
 
 type ScreenKey =
   | 'dashboard'
@@ -226,6 +227,7 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
   const navItems = NAV_ITEMS.filter((n) => canOpen(role, n.key, view, unlocked));
   const bottomTabs = BOTTOM_TABS.filter((n) => canOpen(role, n.key, view, unlocked));
   const [pwOpen, setPwOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const [currentScreen, setCurrentScreen] = useState<ScreenKey>(
     role === 'team_leader' || view === 'staff' ? 'attendance' : 'dashboard'
   );
@@ -410,6 +412,16 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
                 {view === 'staff' ? '👷' : '🔐'} <span className="hidden sm:inline">{t('view.switch')}</span>
               </button>
             )}
+            {(view === 'staff' || role === 'team_leader') && (
+              <button
+                onClick={() => setQrOpen(true)}
+                className="border border-line rounded-full px-2.5 py-1 text-xs font-bold text-dark hover:bg-bg flex-shrink-0"
+                title={t('qr.button')}
+                aria-label={t('qr.button')}
+              >
+                ▦ <span className="hidden sm:inline">QR</span>
+              </button>
+            )}
             <button
               onClick={() => setPwOpen(true)}
               className="text-muted hover:text-dark flex-shrink-0"
@@ -428,6 +440,7 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
         </div>
 
         {pwOpen && <ChangePassword onClose={() => setPwOpen(false)} />}
+        {qrOpen && <SiteQrModal onClose={() => setQrOpen(false)} />}
 
         {/* Content area — extra bottom padding on mobile so the tab bar doesn't cover content */}
         <div className="flex-1 overflow-auto p-4 sm:p-6 pb-20 md:pb-6">
