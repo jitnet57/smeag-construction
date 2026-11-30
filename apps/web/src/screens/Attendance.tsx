@@ -16,12 +16,52 @@ import { getDevicePhotos, addDevicePhoto } from '../lib/devicePhotos';
 // 10:00–10:15 (Manila) is break time: the camera buttons record the break.
 const BREAK_START = 10;
 const BREAK_END = 10.25;
+// After the day's check-out the camera buttons change with the time (Manila):
+//   17:00  Overtime in
+//   18:00  Overtime out + Night shift in
+//   20:00  Night shift out
+const OT_START = 17;
+const OT_END = 18; // also when the night shift starts
+const NIGHT_END = 20;
 
 const KIND_LABEL: Record<AttendancePhotoKind, string> = {
   check_in: 'att.checkIn',
   check_out: 'att.checkOut',
   break_in: 'att.breakIn',
   break_out: 'att.breakOut',
+  ot_in: 'att.otIn',
+  ot_out: 'att.otOut',
+  night_in: 'att.nightIn',
+  night_out: 'att.nightOut',
+};
+
+const KIND_ICON: Record<AttendancePhotoKind, string> = {
+  check_in: '📷',
+  check_out: '📷',
+  break_in: '📷',
+  break_out: '📷',
+  ot_in: '⏱️',
+  ot_out: '⏱️',
+  night_in: '🌙',
+  night_out: '🌙',
+};
+
+const KIND_BTN: Partial<Record<AttendancePhotoKind, string>> = {
+  check_out: 'ghost',
+  break_in: '!bg-amber-500 !border-amber-500',
+  break_out: '!bg-amber-500 !border-amber-500',
+  ot_in: '!bg-indigo-600 !border-indigo-600',
+  ot_out: '!bg-indigo-600 !border-indigo-600',
+  night_in: '!bg-slate-800 !border-slate-800',
+  night_out: '!bg-slate-800 !border-slate-800',
+};
+
+// The OT / night-shift row fields each camera check writes.
+const EXTRA_FIELD: Partial<Record<AttendancePhotoKind, 'otIn' | 'otOut' | 'nightIn' | 'nightOut'>> = {
+  ot_in: 'otIn',
+  ot_out: 'otOut',
+  night_in: 'nightIn',
+  night_out: 'nightOut',
 };
 
 // Decimal hour (10.05) → "10:03".
@@ -81,6 +121,8 @@ interface AttendanceRow {
   breakOut: number | null;
   otIn: string;
   otOut: string;
+  nightIn: number | null;
+  nightOut: number | null;
   workedHours: number;
   status: string;
   statusType: 'ok' | 'half' | 'abs';
@@ -161,8 +203,10 @@ export default function Attendance({ period }: Props) {
             pmOut: rec?.pmOut?.toString() ?? '',
             breakIn: rec?.breakIn ?? null,
             breakOut: rec?.breakOut ?? null,
-            otIn: rec?.otHours ? '17' : '',
-            otOut: rec?.otHours ? '19' : '',
+            otIn: rec?.otIn != null ? String(rec.otIn) : rec?.otHours ? '17' : '',
+            otOut: rec?.otOut != null ? String(rec.otOut) : rec?.otHours ? '19' : '',
+            nightIn: rec?.nightIn ?? null,
+            nightOut: rec?.nightOut ?? null,
             workedHours: rec?.otHours ? 10.0 : 8.0,
             status,
             statusType,
@@ -289,15 +333,46 @@ export default function Attendance({ period }: Props) {
   // with Break in but no Break out is still on break: only "Break time out"
   // is enabled for them until they come back.
   const onBreak = (row: AttendanceRow) => row.breakIn != null && row.breakOut == null;
-  const ROW_KINDS: AttendancePhotoKind[] = ['check_in', 'break_in', 'break_out', 'check_out'];
+  const DAY_KINDS: AttendancePhotoKind[] = ['check_in', 'break_in', 'break_out', 'check_out'];
+  // Which buttons a row shows right now: the day's buttons until 17:00, then
+  // Overtime in, then Overtime out + Night shift in (18:00), then Night shift
+  // out (20:00). Other dates keep the day's buttons.
+  const ROW_KINDS: AttendancePhotoKind[] =
+    !isToday || now.hour < OT_START ? DAY_KINDS
+      : now.hour < OT_END ? ['ot_in']
+      : now.hour < NIGHT_END ? ['ot_out', 'night_in']
+      : ['night_out'];
+  // Saved OT / night-shift time for a kind (server row), if any.
+  const extraDone = (row: AttendanceRow, kind: AttendancePhotoKind) => {
+    const f = EXTRA_FIELD[kind];
+    return f != null && row.record?.[f] != null;
+  };
+  const extraBlocked = (row: AttendanceRow, kind: AttendancePhotoKind) =>
+    extraDone(row, kind)
+      || (kind === 'ot_out' && row.record?.otIn == null)
+      || (kind === 'night_out' && row.record?.nightIn == null);
+  // Workers whose photo is being saved right now: every button of theirs stays
+  // off until the server answers, so a second tap cannot record twice.
+  const [saving, setSaving] = useState<Set<string>>(() => new Set());
+  // Once checked out the worker's day is over: check-in and break buttons
+  // turn off too.
   const camDisabled = (row: AttendanceRow, kind: AttendancePhotoKind) =>
-    !isToday || isLocked(row) || (kind === 'check_in' && (amInLocked || checkedIn(row)))
-      || (kind === 'check_out' && (pmOutLocked || checkedOut(row)))
+    EXTRA_FIELD[kind]
+      ? !isToday || isLocked(row) || saving.has(row.employee.id) || extraBlocked(row, kind)
+      : !isToday || isLocked(row) || saving.has(row.employee.id) || checkedOut(row)
+      || (kind === 'check_in' && (amInLocked || checkedIn(row)))
+      || (kind === 'check_out' && pmOutLocked)
       || (kind === 'break_in' && onBreak(row))
       || (kind === 'break_out' && !onBreak(row));
   const camTitle = (row: AttendanceRow, kind: AttendancePhotoKind) =>
     !isToday ? t('att.camOnlyToday')
       : isLocked(row) ? undefined
+      : EXTRA_FIELD[kind] ? (
+        extraDone(row, kind) ? t('att.alreadyDone')
+          : kind === 'ot_out' && row.record?.otIn == null ? t('att.otNotIn')
+          : kind === 'night_out' && row.record?.nightIn == null ? t('att.nightNotIn')
+          : undefined)
+      : checkedOut(row) ? t('att.alreadyCheckedOut')
       : kind === 'check_in' && amInLocked ? checkinMsg('att.checkinLocked')
       : kind === 'check_in' && checkedIn(row) ? t('att.alreadyCheckedIn')
       : kind === 'check_out' && pmOutLocked ? checkoutMsg('att.checkoutLocked')
@@ -310,6 +385,27 @@ export default function Attendance({ period }: Props) {
     newRows[index] = { ...newRows[index], [field]: value };
     dirtyRef.current = true;
     setRows(newRows);
+  };
+
+  // OT / night-shift times to save: a number when set, null when a saved value
+  // was cleared, left out otherwise.
+  const extraTimes = (row: AttendanceRow) => {
+    const pick = (v: number | null, saved: number | null | undefined) =>
+      v != null && Number.isFinite(v) ? v : saved != null ? null : undefined;
+    const num = (v: string) => (v ? parseFloat(v) : null);
+    return {
+      otIn: pick(num(row.otIn), row.record?.otIn),
+      otOut: pick(num(row.otOut), row.record?.otOut),
+      nightIn: pick(row.nightIn, row.record?.nightIn),
+      nightOut: pick(row.nightOut, row.record?.nightOut),
+    };
+  };
+  // Overtime hours: OT out − OT in when both are there, else the old 2h rule.
+  const otHoursOf = (row: AttendanceRow): number | undefined => {
+    const a = parseFloat(row.otIn);
+    const b = parseFloat(row.otOut);
+    if (Number.isFinite(a) && Number.isFinite(b) && b > a) return Math.round((b - a) * 100) / 100;
+    return row.otIn ? 2 : undefined;
   };
 
   const toRecord = (row: AttendanceRow, confirm: boolean): AttendanceRecord => ({
@@ -326,7 +422,8 @@ export default function Attendance({ period }: Props) {
       : row.pmOut ? parseFloat(row.pmOut) : null,
     breakIn: row.breakIn,
     breakOut: row.breakOut,
-    otHours: row.otIn ? 2 : undefined,
+    ...extraTimes(row),
+    otHours: otHoursOf(row),
     confirmed: confirm,
   } as AttendanceRecord);
 
@@ -337,10 +434,12 @@ export default function Attendance({ period }: Props) {
     if (!camera) return;
     const { employeeId, kind } = camera;
     setCamera(null);
+    const idx = rows.findIndex((r) => r.employee.id === employeeId);
+    // Already done (or still saving): record nothing a second time.
+    if (idx < 0 || saving.has(employeeId) || camDisabled(rows[idx], kind)) return;
+    setSaving((cur) => new Set(cur).add(employeeId));
     playKindSound(kind);
     speak(KIND_SPEECH[kind]);
-    const idx = rows.findIndex((r) => r.employee.id === employeeId);
-    if (idx < 0) return;
     const h = Math.round(manilaNow().hour * 100) / 100;
     const hour = String(h);
     let row = rows[idx];
@@ -349,7 +448,11 @@ export default function Attendance({ period }: Props) {
         kind === 'check_in' ? { ...row, amIn: hour }
           : kind === 'check_out' ? { ...row, pmOut: hour }
           : kind === 'break_in' ? { ...row, breakIn: h, breakOut: null }
-          : { ...row, breakOut: h };
+          : kind === 'break_out' ? { ...row, breakOut: h }
+          : kind === 'ot_in' ? { ...row, otIn: hour }
+          : kind === 'ot_out' ? { ...row, otOut: hour }
+          : kind === 'night_in' ? { ...row, nightIn: h }
+          : { ...row, nightOut: h };
       const rec = toRecord(row, false);
       await api.updateAttendance([rec]);
       row = { ...row, record: { ...(row.record ?? {}), ...rec } as AttendanceRecord };
@@ -372,6 +475,12 @@ export default function Attendance({ period }: Props) {
       } else {
         alert(t('att.photoError'));
       }
+    } finally {
+      setSaving((cur) => {
+        const next = new Set(cur);
+        next.delete(employeeId);
+        return next;
+      });
     }
   };
 
@@ -380,7 +489,7 @@ export default function Attendance({ period }: Props) {
       {ROW_KINDS.map((kind) => (
         <button
           key={kind}
-          className={`btn ${kind === 'check_out' ? 'ghost' : ''} ${kind.startsWith('break_') ? '!bg-amber-500 !border-amber-500' : ''} !px-2.5 !py-1.5 text-xs whitespace-nowrap disabled:opacity-40`}
+          className={`btn ${KIND_BTN[kind] ?? ''} !px-2.5 !py-1.5 text-xs whitespace-nowrap disabled:opacity-40`}
           disabled={camDisabled(row, kind)}
           title={camTitle(row, kind)}
           onClick={() => {
@@ -388,7 +497,7 @@ export default function Attendance({ period }: Props) {
             setCamera({ employeeId: row.employee.id, kind });
           }}
         >
-          📷 {t(KIND_LABEL[kind] as Parameters<typeof t>[0])}
+          {KIND_ICON[kind]} {t(KIND_LABEL[kind] as Parameters<typeof t>[0])}
         </button>
       ))}
     </div>
@@ -401,10 +510,16 @@ export default function Attendance({ period }: Props) {
         ☕ {hourClock(row.breakIn)} – {row.breakOut != null ? hourClock(row.breakOut) : t('att.onBreak')}
       </span>
     );
-    if (!mine.length && !brk) return null;
+    const night = row.nightIn != null && (
+      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-800">
+        🌙 {hourClock(row.nightIn)} – {row.nightOut != null ? hourClock(row.nightOut) : '…'}
+      </span>
+    );
+    if (!mine.length && !brk && !night) return null;
     return (
       <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
         {brk}
+        {night}
         {mine.map((p) => (
           <button key={p.id} onClick={() => setViewer(p.url)} className="flex items-center gap-1 rounded border border-line bg-bg px-1 py-0.5 text-[10px] text-muted">
             <img src={p.url} alt="" className="h-6 w-6 rounded object-cover" />

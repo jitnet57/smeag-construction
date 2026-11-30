@@ -76,6 +76,10 @@ export interface AttendanceRecord {
   pmOut?: number | null;
   breakIn?: number | null;  // 10:00 break start / end (camera check), decimal hour
   breakOut?: number | null;
+  otIn?: number | null;     // overtime check in / out (camera, from 17:00), decimal hour
+  otOut?: number | null;
+  nightIn?: number | null;  // night shift in / out (camera, from 18:00), decimal hour
+  nightOut?: number | null;
   otHours?: number;      // overtime hours worked that day
   nightHours?: number;   // hours falling in the night-differential window
   lateMinutes?: number;  // tardiness in minutes
@@ -487,8 +491,11 @@ export interface RoomPhoto {
 
 // ---- Attendance photos -------------------------------------------------------
 // A photo taken with the camera when a worker checks in / out, or starts /
-// ends the 10:00–10:15 break.
-export type AttendancePhotoKind = 'check_in' | 'check_out' | 'break_in' | 'break_out';
+// ends the 10:00–10:15 break, or does overtime (17:00–18:00) / the night
+// shift (18:00–20:00).
+export type AttendancePhotoKind =
+  | 'check_in' | 'check_out' | 'break_in' | 'break_out'
+  | 'ot_in' | 'ot_out' | 'night_in' | 'night_out';
 
 export interface AttendancePhoto {
   id: string;

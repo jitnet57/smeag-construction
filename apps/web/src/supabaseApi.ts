@@ -129,6 +129,10 @@ function toAttendance(r: any): AttendanceRecord {
     pmOut: r.pm_out ?? null,
     breakIn: r.break_in == null ? null : Number(r.break_in),
     breakOut: r.break_out == null ? null : Number(r.break_out),
+    otIn: r.ot_in == null ? null : Number(r.ot_in),
+    otOut: r.ot_out == null ? null : Number(r.ot_out),
+    nightIn: r.night_in == null ? null : Number(r.night_in),
+    nightOut: r.night_out == null ? null : Number(r.night_out),
     otHours: r.ot_hours == null ? undefined : Number(r.ot_hours),
     nightHours: r.night_hours == null ? undefined : Number(r.night_hours),
     lateMinutes: r.late_minutes == null ? undefined : Number(r.late_minutes),
@@ -139,7 +143,15 @@ function toAttendance(r: any): AttendanceRecord {
 }
 
 function fromAttendance(rec: AttendanceRecord): Record<string, unknown> {
+  // OT / night-shift times are only sent when set (or cleared), so saving a
+  // plain row still works on a database without those columns yet.
+  const extra: Record<string, unknown> = {};
+  if (rec.otIn !== undefined) extra.ot_in = rec.otIn;
+  if (rec.otOut !== undefined) extra.ot_out = rec.otOut;
+  if (rec.nightIn !== undefined) extra.night_in = rec.nightIn;
+  if (rec.nightOut !== undefined) extra.night_out = rec.nightOut;
   return {
+    ...extra,
     employee_id: rec.employeeId,
     date: rec.date,
     status: rec.status,

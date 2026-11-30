@@ -9,6 +9,10 @@ export const KIND_SPEECH: Record<AttendancePhotoKind, string> = {
   check_out: 'Baydream check out',
   break_in: 'Baydream break time in',
   break_out: 'Baydream break time out',
+  ot_in: 'Baydream overtime check in',
+  ot_out: 'Baydream overtime check out',
+  night_in: 'Baydream night shift in',
+  night_out: 'Baydream night shift out',
 };
 
 // Prefer Google's friendly English voice: "Google US English" (Chrome on a
@@ -63,6 +67,10 @@ const KIND_NOTES: Record<AttendancePhotoKind, number[]> = {
   check_out: [1175, 880, 660],
   break_in: [988, 988],
   break_out: [784, 1047],
+  ot_in: [523, 659, 784],
+  ot_out: [784, 659, 523],
+  night_in: [440, 587, 740],
+  night_out: [740, 587, 440],
 };
 
 let audioCtx: AudioContext | null = null;
