@@ -134,7 +134,7 @@ export default function Attendance({ period }: Props) {
   // Team leaders only see and edit their own crew.
   const lockedCrew = isTeamLeader(session) ? session!.crewId : null;
   const [selectedCrew, setSelectedCrew] = useState(lockedCrew ?? 'ANTHONY');
-  const [selectedDate, setSelectedDate] = useState('2026-06-25');
+  const [selectedDate, setSelectedDate] = useState(() => manilaNow().date);
   const [rows, setRows] = useState<AttendanceRow[]>([]);
   const [reloadKey, setReloadKey] = useState(0); // bump to refetch after save
   // True while the table holds edits that are not saved yet: auto-refresh
