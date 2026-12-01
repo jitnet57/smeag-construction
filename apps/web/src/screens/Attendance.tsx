@@ -13,9 +13,9 @@ import {
 import CheckCameraModal, { KIND_SPEECH, speak, playKindSound, unlockSound } from '../components/CheckCameraModal';
 import { getDevicePhotos, addDevicePhoto } from '../lib/devicePhotos';
 
-// 10:00–10:15 (Manila) is break time: the camera buttons record the break.
-const BREAK_START = 10;
-const BREAK_END = 10.25;
+// 12:00–13:00 (Manila) is lunch time: the camera buttons record the lunch break.
+const BREAK_START = 12;
+const BREAK_END = 13;
 // After the day's check-out the camera buttons change with the time (Manila):
 //   17:00  Overtime in
 //   18:00  Overtime out + Night shift in
@@ -332,7 +332,7 @@ export default function Attendance({ period }: Props) {
   const isToday = selectedDate === now.date;
   const breakTime = isToday && now.hour >= BREAK_START && now.hour < BREAK_END;
   // Break times are saved on the server row, so every phone agrees. A worker
-  // with Break in but no Break out is still on break: only "Break time out"
+  // with Lunch in but no Lunch out is still at lunch: only "Lunch time out"
   // is enabled for them until they come back.
   const onBreak = (row: AttendanceRow) => row.breakIn != null && row.breakOut == null;
   const DAY_KINDS: AttendancePhotoKind[] = ['check_in', 'break_in', 'break_out', 'check_out'];

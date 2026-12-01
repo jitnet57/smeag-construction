@@ -7,8 +7,8 @@ import { OVAL, judgeFace, loadFaceDetector, type FaceFix } from '../lib/faceGuid
 export const KIND_SPEECH: Record<AttendancePhotoKind, string> = {
   check_in: 'Baydream check in',
   check_out: 'Baydream check out',
-  break_in: 'Baydream break time in',
-  break_out: 'Baydream break time out',
+  break_in: 'Baydream lunch time in',
+  break_out: 'Baydream lunch time out',
   ot_in: 'Baydream overtime check in',
   ot_out: 'Baydream overtime check out',
   night_in: 'Baydream night shift in',
