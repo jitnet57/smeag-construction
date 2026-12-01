@@ -134,6 +134,8 @@ export default function Attendance({ period }: Props) {
   // Team leaders only see and edit their own crew.
   const lockedCrew = isTeamLeader(session) ? session!.crewId : null;
   const [selectedCrew, setSelectedCrew] = useState(lockedCrew ?? 'ANTHONY');
+  // Show everyone, only those who attended, or only the absent.
+  const [attFilter, setAttFilter] = useState<'ALL' | 'ATTENDED' | 'ABSENT'>('ALL');
   const [selectedDate, setSelectedDate] = useState(() => manilaNow().date);
   const [rows, setRows] = useState<AttendanceRow[]>([]);
   const [reloadKey, setReloadKey] = useState(0); // bump to refetch after save
@@ -650,6 +652,14 @@ export default function Attendance({ period }: Props) {
     }
   };
 
+  const attendedCount = rows.filter((r) => r.statusType !== 'abs').length;
+  const absentCount = rows.length - attendedCount;
+  const shownRows = rows
+    .map((row, idx) => ({ row, idx }))
+    .filter(({ row }) =>
+      attFilter === 'ALL' ? true : attFilter === 'ABSENT' ? row.statusType === 'abs' : row.statusType !== 'abs'
+    );
+
   return (
     <div className="w-full">
       {/* Toolbar */}
@@ -684,6 +694,22 @@ export default function Attendance({ period }: Props) {
               </option>
             );
           })}
+        </select>
+
+        <select
+          value={attFilter}
+          onChange={(e) => setAttFilter(e.target.value as typeof attFilter)}
+          className="border border-line rounded-lg px-3 py-2 text-sm bg-white"
+        >
+          <option value="ALL">
+            {t('att.filterAll')} ({rows.length}{t('att.people')})
+          </option>
+          <option value="ATTENDED">
+            {t('att.filterAttended')} ({attendedCount}{t('att.people')})
+          </option>
+          <option value="ABSENT">
+            {t('att.filterAbsent')} ({absentCount}{t('att.people')})
+          </option>
         </select>
 
         <div className="flex-1" />
@@ -750,12 +776,12 @@ export default function Attendance({ period }: Props) {
         )}
         {/* Mobile card view */}
         <div className={cardView ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'md:hidden space-y-3'}>
-          {rows.map((row, idx) => (
+          {shownRows.map(({ row, idx }, n) => (
             <div key={row.employee.id} className="bg-white border border-line rounded-xl p-3 shadow-sm">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-bold text-sm text-dark truncate">
-                    {idx + 1}. {row.employee.name}
+                    {n + 1}. {row.employee.name}
                   </div>
                   <div className="text-xs text-muted truncate">{row.employee.position}</div>
                 </div>
@@ -805,9 +831,9 @@ export default function Attendance({ period }: Props) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, idx) => (
+              {shownRows.map(({ row, idx }, n) => (
                 <tr key={row.employee.id}>
-                  <td>{idx + 1}</td>
+                  <td>{n + 1}</td>
                   <td className="freeze-col">{row.employee.name}</td>
                   <td>{row.employee.position}</td>
                   <td className="text-center">
