@@ -289,16 +289,39 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
               <th>#</th>
               <th className="freeze-col">{L('Name', '이름')}</th>
               <th>{L('Crew', '팀')}</th>
-              {days.map((d) => (
-                <th
-                  key={d}
-                  className={`text-center ${holidayKind.has(d) ? HOL_HEAD[holidayKind.get(d)!] : ''}`}
-                  title={holidays.find((h) => h.date === d)?.name}
-                >
-                  <div className="text-[10px]">{dow(d)}</div>
-                  <div>{md(d)}</div>
-                </th>
-              ))}
+              {days.map((d) => {
+                const hol = holidays.find((h) => h.date === d);
+                return (
+                  <th
+                    key={d}
+                    tabIndex={hol ? 0 : undefined}
+                    className={`text-center ${hol ? `${HOL_HEAD[hol.kind]} group cursor-help` : ''}`}
+                  >
+                    <div className="text-[10px]">{dow(d)}</div>
+                    <div>{md(d)}</div>
+                    {hol && (
+                      // holiday tooltip: shows on hover, or on tap (focus) on phones
+                      <div className="pointer-events-none absolute left-1/2 top-full z-20 mt-1 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-dark px-3 py-2 text-left text-xs font-normal text-white shadow-lg group-hover:block group-focus:block">
+                        <div className="font-bold">{hol.name || L('Holiday', '휴일')}</div>
+                        <div className="opacity-80">
+                          {d} ({dow(d)})
+                        </div>
+                        <div className={hol.kind === 'legal' ? 'text-red-300' : 'text-yellow-300'}>
+                          {hol.kind === 'legal'
+                            ? L(
+                                `Legal / regular holiday · +${Math.round((config?.overtime.legalHoliday ?? 1) * 100)}% of daily rate`,
+                                `법정(정규)공휴일 · 일당 +${Math.round((config?.overtime.legalHoliday ?? 1) * 100)}%`
+                              )
+                            : L(
+                                `Special holiday · +${Math.round((config?.overtime.specialHoliday ?? 0.3) * 100)}% of daily rate`,
+                                `특별공휴일 · 일당 +${Math.round((config?.overtime.specialHoliday ?? 0.3) * 100)}%`
+                              )}
+                        </div>
+                      </div>
+                    )}
+                  </th>
+                );
+              })}
               <th className="text-right">
                 {f === 'otHours' ? L('Total hrs', '합계(시간)') : L('Total ₱', '합계(₱)')}
               </th>
