@@ -152,7 +152,9 @@ async function hashPw(username: string, pw: string): Promise<string> {
   return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-const ADMIN_PHONES: Record<string, string> = { admin: '2222', admin1: '3333' };
+const ADMIN_PHONES: Record<string, string> = {
+  admin: '2222', admin1: '3333', 'carloongos23@gmail.com': '1432',
+};
 // Team leaders' phone-login digits, alphabetical by crew (2222 / 3333 stay with
 // the admins). Same values as public.app_accounts on Supabase.
 const TL_PHONES: Record<string, string> = {
@@ -175,7 +177,7 @@ async function localAccounts(): Promise<LocalAccount[]> {
   const seed: Omit<LocalAccount, 'hash'>[] = [
     { username: 'admin', displayName: 'Emmeline Hwang', role: 'admin', crewId: null, phone: '2222', active: true },
     { username: 'admin1', displayName: 'Jaesun Hwang', role: 'admin', crewId: null, phone: '3333', active: true },
-    { username: 'carloongos23@gmail.com', displayName: 'Carlo Ongos', role: 'manager', crewId: null, phone: '', active: true },
+    { username: 'carloongos23@gmail.com', displayName: 'Carlo Ongos', role: 'manager', crewId: null, phone: '1432', active: true },
     ...LOCAL_CREWS.map((c) => ({
       username: `tl.${c.toLowerCase()}`, displayName: `${c} Team Leader`,
       role: 'team_leader' as Role, crewId: c, phone: TL_PHONES[`tl.${c.toLowerCase()}`] ?? '', active: true,
