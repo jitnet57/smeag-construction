@@ -82,8 +82,8 @@ function isKenneth(s: Session): boolean {
   return digits.endsWith('0000') || /kenneth/i.test(`${s.username} ${s.displayName}`);
 }
 
-// Settings is also open to Emmeline (admin), Jaesun (admin1) and Carlo.
-const SETTINGS_USERS = ['admin', 'admin1', 'carloongos23@gmail.com'];
+// Settings is also open to Emmeline (admin), Jaesun (admin1), Carlo and Wallace Kim.
+const SETTINGS_USERS = ['admin', 'admin1', 'carloongos23@gmail.com', 'wallace.kim'];
 function unlockedScreens(s: Session): ScreenKey[] {
   if (isKenneth(s)) return KENNETH_ONLY;
   return SETTINGS_USERS.includes(s.username) ? ['settings'] : [];
