@@ -58,6 +58,12 @@ const TOKEN_KEY = 'brightem.session';
 
 export const isAdmin = (s: Session | null) => s?.role === 'admin';
 export const isTeamLeader = (s: Session | null) => s?.role === 'team_leader';
+// Check-in helpers: team-leader screens and rules, but for every crew (no
+// crew_id). Keep in sync with _app_all_crew_users() on Supabase
+// (supabase/migrations/20261209_checkin_helper.sql).
+export const ALL_CREW_USERS = ['checkin.helper'];
+const seesAllCrews = (s: Session | null) =>
+  !!s && ALL_CREW_USERS.includes(s.username.toLowerCase());
 
 /** Last 4 digits of a phone number, or '' when it has fewer than 4. */
 export const phoneLast4 = (p: string | null | undefined) => {
@@ -153,7 +159,7 @@ async function hashPw(username: string, pw: string): Promise<string> {
 }
 
 const ADMIN_PHONES: Record<string, string> = {
-  admin: '2222', admin1: '3333', 'carloongos23@gmail.com': '1432',
+  admin: '2222', admin1: '3333', 'carloongos23@gmail.com': '1432', 'checkin.helper': '4321',
 };
 // Team leaders' phone-login digits, alphabetical by crew (2222 / 3333 stay with
 // the admins). Same values as public.app_accounts on Supabase.
@@ -178,6 +184,7 @@ async function localAccounts(): Promise<LocalAccount[]> {
     { username: 'admin', displayName: 'Emmeline Hwang', role: 'admin', crewId: null, phone: '2222', active: true },
     { username: 'admin1', displayName: 'Jaesun Hwang', role: 'admin', crewId: null, phone: '3333', active: true },
     { username: 'carloongos23@gmail.com', displayName: 'Carlo Ongos', role: 'manager', crewId: null, phone: '1432', active: true },
+    { username: 'checkin.helper', displayName: 'Check-in Helper', role: 'team_leader', crewId: null, phone: '4321', active: true },
     ...LOCAL_CREWS.map((c) => ({
       username: `tl.${c.toLowerCase()}`, displayName: `${c} Team Leader`,
       role: 'team_leader' as Role, crewId: c, phone: TL_PHONES[`tl.${c.toLowerCase()}`] ?? '', active: true,
@@ -317,7 +324,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Set the api crew scope together with the session, before any screen
   // mounts and loads data: team leaders only see their own crew's employees.
   const setSession = useCallback((s: Session | null) => {
-    setApiCrewScope(s?.role === 'team_leader' ? s.crewId ?? '__none__' : null);
+    setApiCrewScope(
+      s?.role === 'team_leader' && !seesAllCrews(s) ? s.crewId ?? '__none__' : null
+    );
     setSessionState(s);
   }, []);
 
