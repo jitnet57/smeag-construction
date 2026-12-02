@@ -10,6 +10,7 @@ import {
   useAuth, canEditCheckin, canEditCheckout, canOverrideTimes, isTeamLeader, isAdmin, syncServerClock, manilaNow,
   setAttendanceTimes, getAttendanceTimes, checkoutCloseHour, phoneLast4,
 } from '../auth';
+import EmployeeHistoryModal from '../components/EmployeeHistoryModal';
 import CheckCameraModal, { KIND_SPEECH, speak, playKindSound, unlockSound } from '../components/CheckCameraModal';
 import { getDevicePhotos, addDevicePhoto } from '../lib/devicePhotos';
 
@@ -97,17 +98,39 @@ function buildDateList(start?: string, end?: string): string[] {
   return out;
 }
 
-// Normalise an imported time cell to the app's decimal-hour text.
+// Time cells on this page show "HH:MM"; the server keeps decimal hours.
+// Normalise an imported time cell to "HH:MM".
 // Excel stores a time-formatted cell (07:00) as a day fraction (0.2916…);
-// text like "7:30" or "07:30" becomes 7.5; plain hours (7, 13.5) pass through.
+// text like "7:30" becomes "07:30"; plain hours (7, 13.5) become "07:00", "13:30".
 function toHourText(v: string): string {
   const s = v.trim();
   if (!s) return '';
   const hm = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-  if (hm) return String(Math.round((Number(hm[1]) + Number(hm[2]) / 60) * 100) / 100);
+  if (hm) return `${hm[1].padStart(2, '0')}:${hm[2]}`;
   const n = Number(s);
-  if (Number.isFinite(n) && n > 0 && n < 1) return String(Math.round(n * 24 * 100) / 100);
+  if (Number.isFinite(n) && n > 0 && n < 1) return hourClock(n * 24);
+  if (Number.isFinite(n) && n >= 1 && n < 24) return hourClock(n);
   return s;
+}
+
+// Saved decimal hour → "HH:MM" text for an input ('' when not recorded).
+const clockText = (h: number | null | undefined) => (h != null && Number.isFinite(h) ? hourClock(h) : '');
+
+// "HH:MM" (or a plain decimal hour) → decimal hour, NaN when unreadable.
+// When the text still shows the saved time, the saved value is kept as is.
+function parseHour(v: string, saved?: number | null): number {
+  const s = v.trim();
+  if (saved != null && s === clockText(saved)) return saved;
+  const hm = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (hm) return Math.round((Number(hm[1]) + Number(hm[2]) / 60) * 100) / 100;
+  return s ? Number(s) : NaN;
+}
+
+// Value to save for a time input: unreadable text keeps the saved time.
+function hourToSave(v: string, saved?: number | null): number | null {
+  if (!v.trim()) return null;
+  const h = parseHour(v, saved);
+  return Number.isFinite(h) && h >= 0 && h < 24 ? h : saved ?? null;
 }
 
 interface AttendanceRow {
@@ -199,14 +222,14 @@ export default function Attendance({ period }: Props) {
           return {
             employee: emp,
             record: rec || null,
-            amIn: rec?.amIn?.toString() ?? '',
-            amOut: rec?.amOut?.toString() ?? '',
-            pmIn: rec?.pmIn?.toString() ?? '',
-            pmOut: rec?.pmOut?.toString() ?? '',
+            amIn: clockText(rec?.amIn),
+            amOut: clockText(rec?.amOut),
+            pmIn: clockText(rec?.pmIn),
+            pmOut: clockText(rec?.pmOut),
             breakIn: rec?.breakIn ?? null,
             breakOut: rec?.breakOut ?? null,
-            otIn: rec?.otIn != null ? String(rec.otIn) : rec?.otHours ? '17' : '',
-            otOut: rec?.otOut != null ? String(rec.otOut) : rec?.otHours ? '19' : '',
+            otIn: rec?.otIn != null ? clockText(rec.otIn) : rec?.otHours ? '17:00' : '',
+            otOut: rec?.otOut != null ? clockText(rec.otOut) : rec?.otHours ? '19:00' : '',
             nightIn: rec?.nightIn ?? null,
             nightOut: rec?.nightOut ?? null,
             workedHours: rec?.otHours ? 10.0 : 8.0,
@@ -245,6 +268,18 @@ export default function Attendance({ period }: Props) {
   const [photos, setPhotos] = useState<AttendancePhoto[]>([]);
   const [camera, setCamera] = useState<{ employeeId: string; kind: AttendancePhotoKind } | null>(null);
   const [viewer, setViewer] = useState<string | null>(null);
+  // Click a name: that worker's attendance for every date of the period.
+  const [history, setHistory] = useState<Employee | null>(null);
+  const nameButton = (emp: Employee, label: string) => (
+    <button
+      type="button"
+      className="text-left text-primary hover:underline"
+      title={t('att.histTitle')}
+      onClick={() => setHistory(emp)}
+    >
+      {label}
+    </button>
+  );
   useEffect(() => {
     let alive = true;
     getDevicePhotos(selectedDate)
@@ -319,6 +354,7 @@ export default function Attendance({ period }: Props) {
       <input
         className={`${cls} disabled:bg-gray-100 disabled:text-muted ${needsPin ? 'bg-gray-100 text-muted cursor-pointer' : ''}`}
         value={row[field]}
+        placeholder={canEdit ? 'HH:MM' : undefined}
         disabled={!canEdit && !needsPin}
         readOnly={needsPin}
         title={needsPin ? t('att.pinClickToEdit') : !canEdit && !locked ? t('att.timeInputsLocked') : undefined}
@@ -394,18 +430,18 @@ export default function Attendance({ period }: Props) {
   const extraTimes = (row: AttendanceRow) => {
     const pick = (v: number | null, saved: number | null | undefined) =>
       v != null && Number.isFinite(v) ? v : saved != null ? null : undefined;
-    const num = (v: string) => (v ? parseFloat(v) : null);
+    const num = (v: string, saved?: number | null) => hourToSave(v, saved);
     return {
-      otIn: pick(num(row.otIn), row.record?.otIn),
-      otOut: pick(num(row.otOut), row.record?.otOut),
+      otIn: pick(num(row.otIn, row.record?.otIn), row.record?.otIn),
+      otOut: pick(num(row.otOut, row.record?.otOut), row.record?.otOut),
       nightIn: pick(row.nightIn, row.record?.nightIn),
       nightOut: pick(row.nightOut, row.record?.nightOut),
     };
   };
   // Overtime hours: OT out − OT in when both are there, else the old 2h rule.
   const otHoursOf = (row: AttendanceRow): number | undefined => {
-    const a = parseFloat(row.otIn);
-    const b = parseFloat(row.otOut);
+    const a = parseHour(row.otIn, row.record?.otIn);
+    const b = parseHour(row.otOut, row.record?.otOut);
     if (Number.isFinite(a) && Number.isFinite(b) && b > a) return Math.round((b - a) * 100) / 100;
     return row.otIn ? 2 : undefined;
   };
@@ -416,12 +452,12 @@ export default function Attendance({ period }: Props) {
     status: row.workedHours >= 8 ? ('full' as const) : 'half' as const,
     amIn: !canEditCheckin(session, selectedDate) || (!canOverrideTimes(session) && row.record?.amIn != null)
       ? row.record?.amIn ?? null
-      : row.amIn ? parseFloat(row.amIn) : null,
+      : hourToSave(row.amIn, row.record?.amIn),
     amOut: row.record?.amOut ?? null,
     pmIn: row.record?.pmIn ?? null,
     pmOut: !canEditCheckout(session, selectedDate) || (!canOverrideTimes(session) && row.record?.pmOut != null)
       ? row.record?.pmOut ?? null
-      : row.pmOut ? parseFloat(row.pmOut) : null,
+      : hourToSave(row.pmOut, row.record?.pmOut),
     breakIn: row.breakIn,
     breakOut: row.breakOut,
     ...extraTimes(row),
@@ -443,7 +479,7 @@ export default function Attendance({ period }: Props) {
     playKindSound(kind);
     speak(KIND_SPEECH[kind]);
     const h = Math.round(manilaNow().hour * 100) / 100;
-    const hour = String(h);
+    const hour = hourClock(h);
     let row = rows[idx];
     try {
       row =
@@ -781,7 +817,7 @@ export default function Attendance({ period }: Props) {
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-bold text-sm text-dark truncate">
-                    {n + 1}. {row.employee.name}
+                    {n + 1}. {nameButton(row.employee, row.employee.name)}
                   </div>
                   <div className="text-xs text-muted truncate">{row.employee.position}</div>
                 </div>
@@ -834,7 +870,7 @@ export default function Attendance({ period }: Props) {
               {shownRows.map(({ row, idx }, n) => (
                 <tr key={row.employee.id}>
                   <td>{n + 1}</td>
-                  <td className="freeze-col">{row.employee.name}</td>
+                  <td className="freeze-col">{nameButton(row.employee, row.employee.name)}</td>
                   <td>{row.employee.position}</td>
                   <td className="text-center">
                     {timeInput(row, idx, 'amIn', 'in')}
@@ -873,6 +909,18 @@ export default function Attendance({ period }: Props) {
           )}`}
           onCapture={handleCapture}
           onClose={() => setCamera(null)}
+        />
+      )}
+      {history && period && (
+        <EmployeeHistoryModal
+          employee={history}
+          period={period}
+          canPick={(d) => periodDates.includes(d)}
+          onPickDate={(d) => {
+            setSelectedDate(d);
+            setHistory(null);
+          }}
+          onClose={() => setHistory(null)}
         />
       )}
       {viewer && (
