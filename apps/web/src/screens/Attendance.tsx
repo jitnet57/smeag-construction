@@ -368,8 +368,8 @@ export default function Attendance({ period }: Props) {
   const isToday = selectedDate === now.date;
   const breakTime = isToday && now.hour >= BREAK_START && now.hour < BREAK_END;
   // Break times are saved on the server row, so every phone agrees. A worker
-  // with Lunch in but no Lunch out is still at lunch: only "Lunch time out"
-  // is enabled for them until they come back.
+  // with Lunch in but no Lunch out is still at lunch: "Lunch time in" is off
+  // for them until they come back. "Lunch time out" is always on until recorded.
   const onBreak = (row: AttendanceRow) => row.breakIn != null && row.breakOut == null;
   const DAY_KINDS: AttendancePhotoKind[] = ['check_in', 'break_in', 'break_out', 'check_out'];
   // Which buttons a row shows right now: the day's buttons until 17:00, then
@@ -401,7 +401,8 @@ export default function Attendance({ period }: Props) {
       || (kind === 'check_in' && (amInLocked || checkedIn(row)))
       || (kind === 'check_out' && pmOutLocked)
       || (kind === 'break_in' && onBreak(row))
-      || (kind === 'break_out' && !onBreak(row));
+      // Lunch out is on even without a Lunch in; off only once it is recorded.
+      || (kind === 'break_out' && row.breakOut != null);
   const camTitle = (row: AttendanceRow, kind: AttendancePhotoKind) =>
     !isToday ? t('att.camOnlyToday')
       : isLocked(row) ? undefined
