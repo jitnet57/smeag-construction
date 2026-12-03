@@ -1,6 +1,11 @@
 // BRIGHTEM service worker — lets the app open with no internet.
+//   install                  precaches index.html and EVERY file of the build
+//                            (incl. lazily loaded chunks) plus the face-guide
+//                            wasm/model, so all screens work offline even if
+//                            they were never opened online.
 //   page (navigation)        network first, falls back to the cached index.html
 //   /assets/* (hashed files) cache first
+//   /mediapipe/*             cache first (own cache, kept across app updates)
 //   other same-origin files  stale-while-revalidate
 //   Supabase public photos   cache first (so photos seen once show offline)
 // Data (Supabase REST) is NOT handled here — see src/offline.ts — except:
@@ -25,22 +30,39 @@ const sw = self as unknown as {
   addEventListener: (type: string, fn: (e: never) => void) => void;
 };
 
+// Site paths of the build, baked in by vite.config.ts (serviceWorker plugin).
+declare const __PRECACHE__: string[];
+declare const __PRECACHE_FACE__: string[];
+
 const VERSION = 'brightem-v1';
 const SHELL = `${VERSION}-shell`;
 const PHOTOS = `${VERSION}-photos`;
+const FACE = `${VERSION}-face`;
+
+/** Fetch and store each url not already cached; a failure skips that file. */
+async function precache(cacheName: string, urls: string[]) {
+  const cache = await caches.open(cacheName);
+  await Promise.all(
+    urls.map(async (u) => {
+      if (await cache.match(u)) return; // hashed / unchanged files: keep
+      const res = await fetch(u, { cache: 'no-cache' }).catch(() => null);
+      if (res?.ok) await cache.put(u, res);
+    })
+  );
+}
 
 sw.addEventListener('install', (event: ExtendableEvent) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(SHELL);
       const res = await fetch('/index.html', { cache: 'no-store' });
-      await cache.put('/index.html', res.clone());
-      // Precache the JS/CSS the page references.
-      const html = await res.text();
-      const urls = [...html.matchAll(/(?:src|href)="(\/[^"]+)"/g)]
-        .map((m) => m[1])
-        .filter((u) => u.startsWith('/assets/') || u.endsWith('.webmanifest') || u.endsWith('.svg'));
-      await Promise.all(urls.map((u) => cache.add(u).catch(() => undefined)));
+      if (res.ok) await cache.put('/index.html', res);
+      // Non-hashed files (icon, manifest) may have changed: fetch them again.
+      await Promise.all(
+        __PRECACHE__.filter((u) => !u.startsWith('/assets/')).map((u) => cache.delete(u))
+      );
+      await precache(SHELL, __PRECACHE__);
+      await precache(FACE, __PRECACHE_FACE__);
       await sw.skipWaiting();
     })()
   );
@@ -49,8 +71,16 @@ sw.addEventListener('install', (event: ExtendableEvent) => {
 sw.addEventListener('activate', (event: ExtendableEvent) => {
   event.waitUntil(
     (async () => {
+      const keep = [SHELL, PHOTOS, FACE];
       const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k)));
+      await Promise.all(keys.filter((k) => !keep.includes(k)).map((k) => caches.delete(k)));
+      // Drop hashed files of older builds.
+      const shell = await caches.open(SHELL);
+      const current = new Set(__PRECACHE__);
+      for (const req of await shell.keys()) {
+        const p = new URL(req.url).pathname;
+        if (p.startsWith('/assets/') && !current.has(p)) await shell.delete(req);
+      }
       await sw.clients.claim();
     })()
   );
@@ -96,6 +126,7 @@ sw.addEventListener('fetch', (event: FetchEvent) => {
   if (url.origin === sw.location.origin) {
     if (request.mode === 'navigate') return event.respondWith(networkFirstPage(request));
     if (url.pathname.startsWith('/assets/')) return event.respondWith(cacheFirst(request, SHELL));
+    if (url.pathname.startsWith('/mediapipe/')) return event.respondWith(cacheFirst(request, FACE));
     if (url.pathname === '/sw.js') return;
     return event.respondWith(staleWhileRevalidate(request));
   }

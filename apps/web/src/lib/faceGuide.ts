@@ -1,14 +1,15 @@
 // Face guide for the check camera: finds the face in the live preview so the
 // photo can only be taken once one face sits in the middle of the oval.
 // MediaPipe's BlazeFace (short range) runs in the browser; the library is
-// loaded only when the camera opens, and its wasm + model come from a CDN.
-// If they cannot be loaded (no internet), the caller falls back to letting
-// the photo be taken without the guide, so check-in is never blocked.
+// loaded only when the camera opens. Its wasm (copied from node_modules by
+// vite.config.ts) and model (public/mediapipe) are served from this site and
+// precached by the service worker, so the guide also works offline.
+// If they cannot be loaded, the caller falls back to letting the photo be
+// taken without the guide, so check-in is never blocked.
 import type { FaceDetector } from '@mediapipe/tasks-vision';
 
-const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm';
-const MODEL_URL =
-  'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
+const WASM_URL = '/mediapipe';
+const MODEL_URL = '/mediapipe/blaze_face_short_range.tflite';
 const LOAD_TIMEOUT_MS = 15000;
 
 let loading: Promise<FaceDetector> | null = null;
