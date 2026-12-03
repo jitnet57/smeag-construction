@@ -391,11 +391,13 @@ export default function Attendance({ period }: Props) {
   // off until the server answers, so a second tap cannot record twice.
   const [saving, setSaving] = useState<Set<string>>(() => new Set());
   // Once checked out the worker's day is over: check-in and break buttons
-  // turn off too.
+  // turn off too. Lunch buttons still work on a confirmed (locked) day: the
+  // server lets only the lunch times change there.
+  const isLunch = (kind: AttendancePhotoKind) => kind === 'break_in' || kind === 'break_out';
   const camDisabled = (row: AttendanceRow, kind: AttendancePhotoKind) =>
     EXTRA_FIELD[kind]
       ? !isToday || isLocked(row) || saving.has(row.employee.id) || extraBlocked(row, kind)
-      : !isToday || isLocked(row) || saving.has(row.employee.id) || checkedOut(row)
+      : !isToday || (isLocked(row) && !isLunch(kind)) || saving.has(row.employee.id) || checkedOut(row)
       || (kind === 'check_in' && (amInLocked || checkedIn(row)))
       || (kind === 'check_out' && pmOutLocked)
       // Lunch out is on even without a Lunch in; off only once it is recorded.
@@ -486,7 +488,11 @@ export default function Attendance({ period }: Props) {
           : kind === 'ot_out' ? { ...row, otOut: hour }
           : kind === 'night_in' ? { ...row, nightIn: h }
           : { ...row, nightOut: h };
-      const rec = toRecord(row, false);
+      // A confirmed day keeps every saved value and stays confirmed: only the
+      // lunch times change.
+      const rec = isLocked(row) && row.record
+        ? { ...row.record, breakIn: row.breakIn, breakOut: row.breakOut }
+        : toRecord(row, false);
       await api.updateAttendance([rec]);
       row = { ...row, record: { ...(row.record ?? {}), ...rec } as AttendanceRecord };
       setRows((cur) => cur.map((r) => (r.employee.id === employeeId ? row : r)));
