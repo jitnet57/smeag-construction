@@ -17,13 +17,9 @@ import { getDevicePhotos, addDevicePhoto } from '../lib/devicePhotos';
 // 12:00–13:00 (Manila) is lunch time: the camera buttons record the lunch break.
 const BREAK_START = 12;
 const BREAK_END = 13;
-// After the day's check-out the camera buttons change with the time (Manila):
-//   17:00  Overtime in
-//   18:00  Overtime out + Night shift in
-//   20:00  Night shift out
-const OT_START = 17;
-const OT_END = 18; // also when the night shift starts
-const NIGHT_END = 20;
+// From 16:35 (Manila) the camera buttons switch to Overtime in / out and
+// Night shift in / out (Check-out stays until the worker has checked out).
+const OT_START = 16 + 35 / 60;
 
 const KIND_LABEL: Record<AttendancePhotoKind, string> = {
   check_in: 'att.checkIn',
@@ -371,14 +367,12 @@ export default function Attendance({ period }: Props) {
   // time in" is always on (pressing it again restarts the lunch); "Lunch time
   // out" is on until it is recorded.
   const DAY_KINDS: AttendancePhotoKind[] = ['check_in', 'break_in', 'break_out', 'check_out'];
-  // Which buttons a row shows right now: the day's buttons until 17:00, then
-  // Overtime in, then Overtime out + Night shift in (18:00), then Night shift
-  // out (20:00). Other dates keep the day's buttons.
+  // Which buttons a row shows right now: the day's buttons until 16:35, then
+  // Check-out + Overtime in / out + Night shift in / out. Other dates keep the
+  // day's buttons.
   const ROW_KINDS: AttendancePhotoKind[] =
     !isToday || now.hour < OT_START ? DAY_KINDS
-      : now.hour < OT_END ? ['ot_in']
-      : now.hour < NIGHT_END ? ['ot_out', 'night_in']
-      : ['night_out'];
+      : ['check_out', 'ot_in', 'ot_out', 'night_in', 'night_out'];
   // Saved OT / night-shift time for a kind (server row), if any.
   const extraDone = (row: AttendanceRow, kind: AttendancePhotoKind) => {
     const f = EXTRA_FIELD[kind];
