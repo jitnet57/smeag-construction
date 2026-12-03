@@ -10,7 +10,7 @@ import {
   attendanceTimesOf,
   canteenCycleOf,
   canteenWindowFor,
-  otFromCheckout,
+  otNightHoursOf,
   PH_HOLIDAYS,
 } from '@brightem/shared';
 import type {
@@ -171,12 +171,12 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
     load().catch((e) => alert(String(e?.message ?? e)));
   }, [load]);
 
-  // OT from each worker's own check-out (PM OUT) time; days without a
-  // check-out fall back to the OT stored on the attendance record.
+  // OT from each worker's own check-out (PM OUT) and Overtime / Night shift
+  // in → out times; days without any fall back to the OT stored on the record.
   const attOt = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of attendance) {
-      const ot = otFromCheckout(r.pmOut, config) ?? r.otHours ?? 0;
+      const ot = otNightHoursOf(r, config).otHours ?? r.otHours ?? 0;
       if (ot) m.set(ekey(r.employeeId, r.date), ot);
     }
     return m;

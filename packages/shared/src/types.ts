@@ -76,9 +76,9 @@ export interface AttendanceRecord {
   pmOut?: number | null;
   breakIn?: number | null;  // 12:00 lunch start / end (camera check), decimal hour
   breakOut?: number | null;
-  otIn?: number | null;     // overtime check in / out (camera, from 17:00), decimal hour
+  otIn?: number | null;     // overtime check in / out (camera, from Settings otButtonsFrom), decimal hour
   otOut?: number | null;
-  nightIn?: number | null;  // night shift in / out (camera, from 18:00), decimal hour
+  nightIn?: number | null;  // night shift in / out (camera), decimal hour; out < in = past midnight
   nightOut?: number | null;
   otHours?: number;      // overtime hours worked that day
   nightHours?: number;   // hours falling in the night-differential window
@@ -124,9 +124,15 @@ export interface OvertimeMultipliers {
 }
 
 export interface NightDifferential {
-  windowStart: number;     // 22 (10pm)
-  windowEnd: number;       // 6  (6am)
+  windowStart: number;     // 22 (10pm), decimal hour
+  windowEnd: number;       // 6  (6am), decimal hour (may be past midnight)
   ratePct: number;         // % of hourly rate added (e.g. 0.10)
+  /**
+   * Night shift in → out hours are also paid as overtime hours (× the regular
+   * OT multiplier). Default true. Night differential is added on top for the
+   * part inside the night window.
+   */
+  paidAsOvertime?: boolean;
 }
 
 /** A bracket-based statutory contribution table. */
@@ -154,6 +160,8 @@ export interface AttendanceTimes {
   checkOut: string;         // "17:00"
   /** Check-out (PM OUT) stays open this many minutes after checkOut. */
   checkOutGraceMin: number; // 15
+  /** From this time the camera buttons switch to Overtime / Night shift in / out. */
+  otButtonsFrom?: string;   // "16:35"
 }
 
 /**

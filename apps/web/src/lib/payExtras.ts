@@ -1,12 +1,15 @@
 // Applies the admin-entered payroll extras (OT hours, holiday calendar,
 // canteen charges) to one employee's period attendance before the engine runs.
 // Mirrors the BRIGHTEM workbook sheets OVERTIME, HOLIDAYS and CANTEEN:
-//   * OT of a day = hours past the check-out time by the worker's own PM OUT;
-//     an OT entry for that day replaces it
+//   * OT of a day = the larger of (hours past the check-out time by the
+//     worker's own PM OUT) and (Overtime in → out), plus Night shift in → out
+//     when Settings pays night shift as overtime; an OT entry replaces it
+//   * night-differential hours = the part of the OT / night shift times inside
+//     the night window (Settings)
 //   * a worker present on a calendar holiday gets that holiday's premium
 //   * canteen charges are deducted every `cycleWeeks` pay weeks (default 1 =
 //     each week's charges come off that week's pay)
-import { canteenWindowFor, otFromCheckout } from '@brightem/shared';
+import { canteenWindowFor, otNightHoursOf } from '@brightem/shared';
 import type {
   AttendanceRecord,
   EmployeeDeductions,
@@ -54,12 +57,11 @@ export function applyExtras(
   const out = attendance.map((r) => {
     seen.add(r.date);
     const next = { ...r };
+    const { otHours, nightHours } = otNightHoursOf(r, config);
     if (otByDate.has(r.date)) next.otHours = otByDate.get(r.date);
-    else {
-      // no manual entry: OT follows the worker's own check-out time
-      const ot = otFromCheckout(r.pmOut, config);
-      if (ot != null) next.otHours = ot || undefined;
-    }
+    // no manual entry: OT follows the worker's check-out / OT / night shift times
+    else if (otHours != null) next.otHours = otHours || undefined;
+    if (nightHours != null) next.nightHours = nightHours || undefined;
     const kind = holidayKind.get(r.date);
     if (kind && r.status !== 'absent') next.holiday = kind;
     return next;

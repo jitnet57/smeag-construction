@@ -5,7 +5,7 @@ import { onDataChanged } from '../offline';
 import { useI18n } from '../i18n';
 import { parseCsv } from '../lib/csv';
 import { readXlsx } from '../lib/xlsx';
-import { attendanceTimesOf } from '@brightem/shared';
+import { attendanceTimesOf, hhmmToHour } from '@brightem/shared';
 import {
   useAuth, canEditCheckin, canEditCheckout, canOverrideTimes, isTeamLeader, isAdmin, syncServerClock, manilaNow,
   setAttendanceTimes, getAttendanceTimes, checkoutCloseHour, phoneLast4,
@@ -17,9 +17,9 @@ import { getDevicePhotos, addDevicePhoto } from '../lib/devicePhotos';
 // 12:00–13:00 (Manila) is lunch time: the camera buttons record the lunch break.
 const BREAK_START = 12;
 const BREAK_END = 13;
-// From 16:35 (Manila) the camera buttons switch to Overtime in / out and
-// Night shift in / out (Check-out stays until the worker has checked out).
-const OT_START = 16 + 35 / 60;
+// From Settings' "OT buttons from" time (default 16:35 Manila) the camera
+// buttons switch to Overtime in / out and Night shift in / out (Check-out stays
+// until the worker has checked out).
 
 const KIND_LABEL: Record<AttendancePhotoKind, string> = {
   check_in: 'att.checkIn',
@@ -367,7 +367,8 @@ export default function Attendance({ period }: Props) {
   // time in" is always on (pressing it again restarts the lunch); "Lunch time
   // out" is on until it is recorded.
   const DAY_KINDS: AttendancePhotoKind[] = ['check_in', 'break_in', 'break_out', 'check_out'];
-  // Which buttons a row shows right now: the day's buttons until 16:35, then
+  const OT_START = hhmmToHour(attendanceTimesOf({ attendanceTimes: attTimes }).otButtonsFrom!);
+  // Which buttons a row shows right now: the day's buttons until OT_START, then
   // Check-out + Overtime in / out + Night shift in / out. Other dates keep the
   // day's buttons.
   const ROW_KINDS: AttendancePhotoKind[] =

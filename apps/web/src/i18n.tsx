@@ -877,6 +877,37 @@ const DICT = {
     en: '※ Asia/Manila time, judged by the server clock. After a cutoff only Emmeline Hwang, Jaesun Hwang or Carlo can change that time. Applies to the camera buttons and to saving.',
     ko: '※ 마닐라 시간, 서버 시계 기준. 마감 이후에는 Emmeline Hwang, Jaesun Hwang, Carlo만 해당 시간을 수정할 수 있습니다. 카메라 버튼과 저장 모두에 적용됩니다.',
   },
+  'set.shiftTitle': { en: 'Overtime · Night Shift', ko: '오버타임 · 나이트 쉬프트' },
+  'set.otButtonsFrom': { en: 'OT / Night buttons from', ko: 'OT / 나이트 버튼 시작 시간' },
+  'set.otButtonsFromCond': {
+    en: 'From this time the Attendance camera buttons switch to Overtime in/out and Night shift in/out.',
+    ko: '이 시간부터 출근부 카메라 버튼이 오버타임 인/아웃, 나이트 쉬프트 인/아웃으로 바뀝니다.',
+  },
+  'set.otCount': { en: 'Overtime hours', ko: '오버타임 시간 산정' },
+  'set.otCountCond': {
+    en: 'The larger of (check-out past {time}) and (Overtime in → out), in whole half-hours. Paid at the Regular OT multiplier.',
+    ko: '({time} 이후 체크아웃 시간)과 (오버타임 인 → 아웃) 중 큰 값, 30분 단위 내림. 평일 초과근무 배수로 지급.',
+  },
+  'set.nightStart': { en: 'Night window start', ko: '야간 시간대 시작' },
+  'set.nightEnd': { en: 'Night window end', ko: '야간 시간대 종료' },
+  'set.nightWindowCond': {
+    en: 'Hours of Overtime / Night shift in → out inside this window earn the night differential (end before start = next morning).',
+    ko: '오버타임 / 나이트 쉬프트 인 → 아웃 중 이 시간대에 속한 시간에 야간 수당이 붙습니다 (종료가 시작보다 이르면 다음날 아침).',
+  },
+  'set.nightRateCond': { en: 'Added per night hour: hourly rate × rate (0.10 = +10%)', ko: '야간 1시간당 추가: 시급 × 요율 (0.10 = +10%)' },
+  'set.nightPaidAsOt': { en: 'Pay night shift as overtime', ko: '나이트 쉬프트를 오버타임으로 지급' },
+  'set.nightPaidAsOtOn': {
+    en: 'On: Night shift in → out hours are added to the day\'s OT hours (× Regular OT), plus the night differential.',
+    ko: '켜짐: 나이트 쉬프트 인 → 아웃 시간이 그날 OT 시간에 더해지고(× 평일 초과근무 배수), 야간 수당도 추가됩니다.',
+  },
+  'set.nightPaidAsOtOff': {
+    en: 'Off: night shift earns only the night differential for hours inside the night window.',
+    ko: '꺼짐: 나이트 쉬프트는 야간 시간대에 속한 시간의 야간 수당만 받습니다.',
+  },
+  'set.shiftNote': {
+    en: '※ Applied to the Attendance buttons and to Payroll / Payslips after Save. A number typed in the OT entry grid still replaces that day\'s OT.',
+    ko: '※ 저장하면 출근부 버튼과 급여 계산 / 급여명세서에 반영됩니다. OT 입력표에 직접 입력한 숫자는 그날 OT를 대신합니다.',
+  },
   'set.otherTitle': { en: 'Other Settings', ko: '기타 설정' },
   'set.incentiveRate': { en: 'Default Incentive Daily Rate', ko: '기본 인센티브 일당 (Default Daily Rate)' },
   'set.perWorkedDay': { en: '₱ per day present · fallback when an employee has no rate set', ko: '₱ / 출근 1일당 · 직원별 요율 미설정 시 기본값' },

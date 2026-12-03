@@ -70,7 +70,7 @@ export default function Settings() {
     });
   };
 
-  const handleNightDiffChange = (field: keyof NightDifferential, value: number) => {
+  const handleNightDiffChange = <K extends keyof NightDifferential>(field: K, value: NightDifferential[K]) => {
     if (!config) return;
     setConfig({
       ...config,
@@ -296,19 +296,6 @@ export default function Settings() {
                 </td>
                 <td>{t('set.legalHolidayCond')}</td>
               </tr>
-              <tr>
-                <td>{t('set.nightDiff')}</td>
-                <td className="text-center">
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={config.nightDifferential.ratePct}
-                    onChange={(e) => handleNightDiffChange('ratePct', parseFloat(e.target.value))}
-                    className="border border-line rounded px-2 py-1 w-20 text-center"
-                  />
-                </td>
-                <td>{t('set.nightWindow')} {config.nightDifferential.windowStart}:00 ~ {config.nightDifferential.windowEnd}:00</td>
-              </tr>
             </tbody>
           </table>
         </div>
@@ -439,6 +426,94 @@ export default function Settings() {
               </table>
             </div>
             <div className="note">{t('set.attNote')}</div>
+          </div>
+        );
+      })()}
+
+      {/* Overtime & night shift */}
+      {(() => {
+        const at = attendanceTimesOf(config);
+        const nd = config.nightDifferential;
+        const paidAsOt = nd.paidAsOvertime !== false;
+        return (
+          <div className="panel">
+            <h3 className="text-sm font-bold text-dark mb-3">
+              <span className="inline-block w-1 h-4 bg-primary rounded mr-2" />
+              {t('set.shiftTitle')}
+            </h3>
+            <div className="overflow-x-auto">
+              <table>
+                <tbody>
+                  <tr>
+                    <td>{t('set.otButtonsFrom')}</td>
+                    <td className="text-center">
+                      <input
+                        type="time"
+                        value={at.otButtonsFrom}
+                        onChange={(e) => e.target.value && updateAttTimes({ otButtonsFrom: e.target.value })}
+                        className="border border-line rounded px-2 py-1 w-28 text-center"
+                      />
+                    </td>
+                    <td>{t('set.otButtonsFromCond')}</td>
+                  </tr>
+                  <tr>
+                    <td>{t('set.otCount')}</td>
+                    <td className="text-center whitespace-nowrap">× {config.overtime.regularDay}</td>
+                    <td>{t('set.otCountCond').replace('{time}', at.checkOut)}</td>
+                  </tr>
+                  <tr>
+                    <td>{t('set.nightStart')}</td>
+                    <td className="text-center">
+                      <input
+                        type="time"
+                        value={hourToHhmm(nd.windowStart)}
+                        onChange={(e) => e.target.value && handleNightDiffChange('windowStart', hhmmToHour(e.target.value))}
+                        className="border border-line rounded px-2 py-1 w-28 text-center"
+                      />
+                    </td>
+                    <td rowSpan={2}>{t('set.nightWindowCond')}</td>
+                  </tr>
+                  <tr>
+                    <td>{t('set.nightEnd')}</td>
+                    <td className="text-center">
+                      <input
+                        type="time"
+                        value={hourToHhmm(nd.windowEnd)}
+                        onChange={(e) => e.target.value && handleNightDiffChange('windowEnd', hhmmToHour(e.target.value))}
+                        className="border border-line rounded px-2 py-1 w-28 text-center"
+                      />
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>{t('set.nightDiff')}</td>
+                    <td className="text-center">
+                      <input
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        value={nd.ratePct}
+                        onChange={(e) => handleNightDiffChange('ratePct', parseFloat(e.target.value))}
+                        className="border border-line rounded px-2 py-1 w-20 text-center"
+                      />
+                    </td>
+                    <td>{t('set.nightRateCond')}</td>
+                  </tr>
+                  <tr>
+                    <td>{t('set.nightPaidAsOt')}</td>
+                    <td className="text-center">
+                      <input
+                        type="checkbox"
+                        checked={paidAsOt}
+                        onChange={(e) => handleNightDiffChange('paidAsOvertime', e.target.checked)}
+                        className="h-4 w-4"
+                      />
+                    </td>
+                    <td>{t(paidAsOt ? 'set.nightPaidAsOtOn' : 'set.nightPaidAsOtOff')}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div className="note">{t('set.shiftNote')}</div>
           </div>
         );
       })()}

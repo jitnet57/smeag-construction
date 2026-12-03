@@ -7,6 +7,7 @@ export const DEFAULT_ATTENDANCE_TIMES: AttendanceTimes = {
   checkIn: "07:00",
   checkOut: "17:00",
   checkOutGraceMin: 15,
+  otButtonsFrom: "16:35",
 };
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -24,6 +25,7 @@ export function attendanceTimesOf(
       a && Number.isFinite(a.checkOutGraceMin) && a.checkOutGraceMin >= 0
         ? Math.round(a.checkOutGraceMin)
         : d.checkOutGraceMin,
+    otButtonsFrom: a?.otButtonsFrom && HHMM.test(a.otButtonsFrom) ? a.otButtonsFrom : d.otButtonsFrom,
   };
 }
 
@@ -46,6 +48,76 @@ export function otFromCheckout(
   const over = pmOut - hhmmToHour(attendanceTimesOf(config).checkOut);
   // small epsilon so 18:30 stored as 18.4999… still counts as 1.5 h
   return over > 0 ? Math.min(24, Math.floor(over * 2 + 1e-6) / 2) : 0;
+}
+
+// Whole half-hours (1.74 → 1.5); epsilon so 18:30 stored as 18.4999… counts.
+const halfHours = (h: number) => (h > 0 ? Math.min(24, Math.floor(h * 2 + 1e-6) / 2) : 0);
+
+/** Length of a camera in → out span in hours; out before in means past midnight. */
+function spanHours(start: number, end: number): number {
+  return end >= start ? end - start : end + 24 - start;
+}
+
+/** Hours of the span start → end (decimal hours, may cross midnight) inside the night window. */
+export function nightWindowOverlap(
+  start: number,
+  end: number,
+  nd: Pick<PayrollConfig["nightDifferential"], "windowStart" | "windowEnd">
+): number {
+  const s = start;
+  const e = s + spanHours(start, end);
+  const ws = nd.windowStart;
+  const we = nd.windowEnd > ws ? nd.windowEnd : nd.windowEnd + 24;
+  let total = 0;
+  // the window repeats each day: check the one before, the same day and after
+  for (const k of [-24, 0, 24]) {
+    total += Math.max(0, Math.min(e, we + k) - Math.max(s, ws + k));
+  }
+  return total;
+}
+
+/** Night shift in → out hours are paid as overtime unless Settings turns it off. */
+export function nightPaidAsOvertime(
+  config: Pick<PayrollConfig, "nightDifferential"> | null | undefined
+): boolean {
+  return config?.nightDifferential?.paidAsOvertime !== false;
+}
+
+/**
+ * Overtime and night-differential hours of one attendance day, from the
+ * camera times and Settings:
+ *   OT    = the larger of (check-out past the check-out time) and
+ *           (Overtime in → out), plus Night shift in → out when night shift is
+ *           paid as overtime; each part rounded down to whole half-hours.
+ *   night = the part of Overtime in → out and Night shift in → out inside the
+ *           night window, rounded down to half-hours.
+ * A field is null when the day has no times to judge it by (keep the stored value).
+ */
+export function otNightHoursOf(
+  record: Pick<AttendanceRecord, "pmOut" | "otIn" | "otOut" | "nightIn" | "nightOut">,
+  config: Pick<PayrollConfig, "attendanceTimes" | "nightDifferential"> | null | undefined
+): { otHours: number | null; nightHours: number | null } {
+  const ok = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
+  const fromCheckout = otFromCheckout(record.pmOut, config);
+  const otSpan = ok(record.otIn) && ok(record.otOut) ? [record.otIn, record.otOut] : null;
+  const nightSpan = ok(record.nightIn) && ok(record.nightOut) ? [record.nightIn, record.nightOut] : null;
+
+  let otHours: number | null = null;
+  if (fromCheckout != null || otSpan || nightSpan) {
+    const ot = Math.max(fromCheckout ?? 0, otSpan ? halfHours(spanHours(otSpan[0], otSpan[1])) : 0);
+    const night = nightSpan && nightPaidAsOvertime(config) ? halfHours(spanHours(nightSpan[0], nightSpan[1])) : 0;
+    otHours = Math.min(24, ot + night);
+  }
+
+  let nightHours: number | null = null;
+  const nd = config?.nightDifferential;
+  if ((otSpan || nightSpan) && nd) {
+    let h = 0;
+    if (otSpan) h += nightWindowOverlap(otSpan[0], otSpan[1], nd);
+    if (nightSpan) h += nightWindowOverlap(nightSpan[0], nightSpan[1], nd);
+    nightHours = halfHours(h);
+  }
+  return { otHours, nightHours };
 }
 
 /**
