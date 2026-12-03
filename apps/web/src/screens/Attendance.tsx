@@ -407,6 +407,23 @@ export default function Attendance({ period }: Props) {
       : kind === 'check_in' && checkedIn(row) ? t('att.alreadyCheckedIn')
       : kind === 'check_out' && pmOutLocked ? checkoutMsg('att.checkoutLocked')
       : kind === 'check_out' && checkedOut(row) ? t('att.alreadyCheckedOut') : undefined;
+  // A past day with a check-in but no check-out: shown as "check needed".
+  const noCheckout = (row: AttendanceRow) =>
+    !isToday && row.record?.amIn != null && row.record?.pmOut == null;
+  const noCheckoutChip = (row: AttendanceRow) =>
+    noCheckout(row) && (
+      <span className="ml-1 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-700" title={t('att.noCheckoutHint')}>
+        ⚠ {t('att.noCheckout')}
+      </span>
+    );
+  // Who confirmed the shown day, and when (latest stamp among locked rows).
+  const confirmInfo = (() => {
+    const stamped = rows
+      .map((r) => r.record)
+      .filter((r): r is AttendanceRecord => !!r?.confirmed && !!r.confirmedAt)
+      .sort((a, b) => String(b.confirmedAt).localeCompare(String(a.confirmedAt)))[0];
+    return stamped ? `${stamped.confirmedBy ?? '—'} · ${manilaClock(stamped.confirmedAt!)}` : '';
+  })();
   const lockedCount = rows.filter(isLocked).length;
   const allLocked = rows.length > 0 && lockedCount === rows.length;
 
@@ -455,6 +472,8 @@ export default function Attendance({ period }: Props) {
     ...extraTimes(row),
     otHours: otHoursOf(row),
     confirmed: confirm,
+    // Who confirmed (the time is stamped by the database).
+    ...(confirm ? { confirmedBy: session?.displayName || session?.username || null } : {}),
   } as AttendanceRecord);
 
   // A photo was taken: announce it out loud, save the time on the server row
@@ -491,7 +510,9 @@ export default function Attendance({ period }: Props) {
           ...(kind === 'check_out' ? { pmOut: h } : {}),
         }
         : toRecord(row, false);
-      await api.updateAttendance([rec]);
+      // On a locked day the write is marked so the offline layer sends it
+      // (the database allows only the lunch times / a first check-out there).
+      await api.updateAttendance([rec], isLocked(row) ? { lockedPartial: true } : undefined);
       row = { ...row, record: { ...(row.record ?? {}), ...rec } as AttendanceRecord };
       setRows((cur) => cur.map((r) => (r.employee.id === employeeId ? row : r)));
       const photo = await addDevicePhoto(
@@ -576,7 +597,25 @@ export default function Attendance({ period }: Props) {
       alert(t('att.nothingToSave'));
       return;
     }
-    if (confirm && !window.confirm(t('att.confirmAsk'))) return;
+    if (confirm) {
+      // Confirming locks OT and night-shift recording for the day, so today's
+      // attendance is confirmed only after check-out time.
+      const [ch, cm] = (attTimes.checkOut || '17:00').split(':').map(Number);
+      const checkoutHour = (Number.isFinite(ch) ? ch : 17) + (Number.isFinite(cm) ? cm : 0) / 60;
+      const nowM = manilaNow();
+      if (selectedDate === nowM.date && nowM.hour < checkoutHour) {
+        alert(t('att.confirmTooEarly').replace('{time}', attTimes.checkOut || '17:00'));
+        return;
+      }
+      // Warn about workers with no check-in / no check-out: they would be
+      // locked in as a full day.
+      const noIn = editable.filter((row) => !row.amIn && row.record?.amIn == null).length;
+      const noOut = editable.filter((row) => !row.pmOut && row.record?.pmOut == null).length;
+      if ((noIn || noOut) && !window.confirm(
+        t('att.confirmMissing').replace('{in}', String(noIn)).replace('{out}', String(noOut))
+      )) return;
+      if (!window.confirm(t('att.confirmAsk'))) return;
+    }
     const records = editable.map((row) => toRecord(row, confirm));
 
     try {
@@ -807,6 +846,7 @@ export default function Attendance({ period }: Props) {
             {allLocked
               ? t(isAdmin(session) ? 'att.lockedBannerAdmin' : 'att.lockedBanner')
               : `${lockedCount}/${rows.length} ${t('att.someLocked')}`}
+            {confirmInfo && <span className="ml-2 opacity-80">({t('att.confirmedBy')}: {confirmInfo})</span>}
           </div>
         )}
         {/* Mobile card view */}
@@ -823,6 +863,7 @@ export default function Attendance({ period }: Props) {
                 <span className={`pill ${row.statusType} flex-shrink-0`}>
                   {isLocked(row) && '🔒 '}{row.status} · {row.workedHours.toFixed(1)}h
                 </span>
+                {noCheckoutChip(row)}
               </div>
               <div className="grid grid-cols-2 gap-2 mt-3">
                 <label className="block">
@@ -886,6 +927,7 @@ export default function Attendance({ period }: Props) {
                   <td className="text-center">{row.workedHours.toFixed(1)}</td>
                   <td className="text-center">
                     <span className={`pill ${row.statusType}`}>{isLocked(row) && '🔒 '}{row.status}</span>
+                    {noCheckoutChip(row)}
                   </td>
                   <td>
                     {camButtons(row)}

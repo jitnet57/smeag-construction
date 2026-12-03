@@ -129,7 +129,7 @@ const networkApi = {
     }
   },
 
-  async updateAttendance(records: AttendanceRecord[], _opts?: { unlock?: boolean }): Promise<void> {
+  async updateAttendance(records: AttendanceRecord[], _opts?: { unlock?: boolean; lockedPartial?: boolean }): Promise<void> {
     await fetchApi('/api/attendance', {
       method: 'POST',
       body: JSON.stringify(records),

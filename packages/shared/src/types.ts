@@ -86,6 +86,8 @@ export interface AttendanceRecord {
   holiday?: HolidayKind | null; // if the date is a holiday
   isRestDay?: boolean;   // Duty Rest Day (DRD) worked
   confirmed?: boolean;   // confirmed & applied — locked against edits
+  confirmedBy?: string | null; // who pressed "Confirm & Apply" (display name)
+  confirmedAt?: string | null; // when (ISO, set by the database)
 }
 
 export type HolidayKind = "special" | "legal";

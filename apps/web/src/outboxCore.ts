@@ -188,7 +188,10 @@ export async function dropConfirmedAttendance(
   fetchFn: typeof fetch,
   onSkipped: (items: FailedItem[]) => void | Promise<void>
 ): Promise<OutboxEntry | null> {
-  if (e.table !== 'attendance' || e.method !== 'POST' || e.intent === 'unlock') return e;
+  // 'locked-partial': lunch times or a first check-out on a confirmed day.
+  // The database trigger (_attendance_lock) allows exactly those fields and
+  // rejects anything else, so the row is sent as is.
+  if (e.table !== 'attendance' || e.method !== 'POST' || e.intent === 'unlock' || e.intent === 'locked-partial') return e;
   if (e.body.kind !== 'text') return e;
   const rows = bodyRows(e);
   if (!rows.length) return e;

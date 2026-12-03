@@ -254,14 +254,23 @@ export const localApi = {
   async getAttendance(period: string): Promise<AttendanceRecord[]> {
     return attendanceForPeriod(period);
   },
-  async updateAttendance(records: AttendanceRecord[], _opts?: { unlock?: boolean }): Promise<void> {
+  async updateAttendance(records: AttendanceRecord[], opts?: { unlock?: boolean; lockedPartial?: boolean }): Promise<void> {
     for (const rec of records) {
       const idx = attendance.findIndex(
         (r) => r.employeeId === rec.employeeId && r.date === rec.date
       );
-      // A confirmed row is locked: only its confirmed flag may change (unlock).
+      // A confirmed row is locked: only its confirmed flag may change (unlock),
+      // plus — like the server — the lunch times and a first check-out.
       if (idx >= 0 && attendance[idx].confirmed) {
-        if (!rec.confirmed) attendance[idx] = { ...attendance[idx], confirmed: false };
+        if (opts?.lockedPartial) {
+          const cur = attendance[idx];
+          attendance[idx] = {
+            ...cur,
+            breakIn: rec.breakIn ?? cur.breakIn,
+            breakOut: rec.breakOut ?? cur.breakOut,
+            pmOut: cur.pmOut ?? rec.pmOut ?? null,
+          };
+        } else if (!rec.confirmed) attendance[idx] = { ...attendance[idx], confirmed: false };
       } else if (idx >= 0) attendance[idx] = { ...attendance[idx], ...rec };
       else attendance.push({ ...rec });
     }

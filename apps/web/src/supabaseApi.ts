@@ -139,6 +139,8 @@ function toAttendance(r: any): AttendanceRecord {
     holiday: r.holiday ?? null,
     isRestDay: r.is_rest_day ?? false,
     confirmed: r.confirmed ?? false,
+    confirmedBy: r.confirmed_by ?? null,
+    confirmedAt: r.confirmed_at ?? null,
   };
 }
 
@@ -150,6 +152,8 @@ function fromAttendance(rec: AttendanceRecord): Record<string, unknown> {
   if (rec.otOut !== undefined) extra.ot_out = rec.otOut;
   if (rec.nightIn !== undefined) extra.night_in = rec.nightIn;
   if (rec.nightOut !== undefined) extra.night_out = rec.nightOut;
+  // confirmed_at is stamped by the database (trigger _attendance_confirm_stamp).
+  if (rec.confirmedBy !== undefined) extra.confirmed_by = rec.confirmedBy;
   return {
     ...extra,
     employee_id: rec.employeeId,
@@ -401,16 +405,19 @@ export const supabaseApi = {
   /**
    * Upsert attendance rows. Rows already confirmed on the server are never
    * overwritten (see dropConfirmedAttendance in offline.ts) unless `unlock`
-   * is set — the admin's explicit "unlock confirmed rows" action.
+   * is set — the admin's explicit "unlock confirmed rows" action — or
+   * `lockedPartial` (lunch times / a first check-out on a confirmed day, which
+   * the database trigger allows and checks).
    */
   async updateAttendance(
     records: AttendanceRecord[],
-    opts?: { unlock?: boolean }
+    opts?: { unlock?: boolean; lockedPartial?: boolean }
   ): Promise<void> {
     if (!records.length) return;
     const rows = records.map(fromAttendance);
     let q = sb().from('attendance').upsert(rows, { onConflict: 'employee_id,date' });
     if (opts?.unlock) q = q.setHeader(INTENT_HEADER, 'unlock');
+    else if (opts?.lockedPartial) q = q.setHeader(INTENT_HEADER, 'locked-partial');
     const { error } = await q;
     if (error) throw error;
   },

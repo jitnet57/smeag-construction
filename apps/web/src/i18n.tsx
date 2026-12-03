@@ -610,6 +610,11 @@ const DICT = {
     ko: '이 날짜·조의 확정된 근태를 잠금 해제하고 수정 가능하게 할까요?',
   },
   'att.unlocked': { en: 'Unlocked. Confirm again after editing.', ko: '잠금 해제되었습니다. 수정 후 다시 확정하세요.' },
+  'att.confirmTooEarly': { en: "Today's attendance can be confirmed only after {time} (check-out). Confirming locks overtime and night-shift recording.", ko: '오늘 근태는 퇴근 시간({time}) 이후에 확정할 수 있습니다. 확정하면 OT·나이트 시프트 기록이 잠깁니다.' },
+  'att.confirmMissing': { en: 'No check-in: {in} · No check-out: {out}. They will be locked as a full day. Continue?', ko: '체크인 없음 {in}명 · 체크아웃 없음 {out}명. 이대로 확정하면 하루 출근으로 잠깁니다. 계속할까요?' },
+  'att.confirmedBy': { en: 'Confirmed by', ko: '확정' },
+  'att.noCheckout': { en: 'No check-out', ko: '퇴근 미기록' },
+  'att.noCheckoutHint': { en: 'Checked in but no check-out recorded — check before payroll.', ko: '체크인은 있으나 퇴근 기록이 없습니다 — 급여 승인 전 확인하세요.' },
   'att.nothingToSave': { en: 'All rows are already confirmed.', ko: '모든 기록이 이미 확정되어 있습니다.' },
   'att.confirm': { en: 'Confirm & Apply', ko: '확정 및 근태 반영' },
   'att.timeEntryTitle': {
