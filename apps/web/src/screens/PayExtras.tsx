@@ -190,7 +190,7 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
     const t = Math.round(h * 60);
     return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   };
-  const checkOutAt = attendanceTimesOf(config).checkOut;
+  const checkOutAt = attendanceTimesOf(config, period?.endDate).checkOut;
 
   const crews = useMemo(
     () => Array.from(new Set(employees.map((e) => e.crewId))).sort(),

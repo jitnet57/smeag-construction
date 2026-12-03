@@ -15,8 +15,8 @@
 // ============================================================================
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { DEFAULT_ATTENDANCE_TIMES, hhmmToHour } from '@brightem/shared';
-import type { AttendanceTimes } from '@brightem/shared';
+import { DEFAULT_ATTENDANCE_TIMES, attendanceTimesOf, hhmmToHour } from '@brightem/shared';
+import type { AttendanceTimes, PayrollConfig } from '@brightem/shared';
 import { sb } from './supabaseApi';
 import { setApiCrewScope } from './api';
 import {
@@ -383,17 +383,21 @@ export function useAuth(): AuthCtx {
 // check-out time + grace (default 17:00 + 15 min). After that only the
 // override accounts (TIME_OVERRIDE_USERS) may change them. The database
 // enforces the same rule on save.
-let attTimes: AttendanceTimes = DEFAULT_ATTENDANCE_TIMES;
+// Settings may hold dated schedules: each work date uses the one in effect then.
+let attConfig: Pick<PayrollConfig, 'attendanceTimes' | 'attendanceSchedules'> = {
+  attendanceTimes: DEFAULT_ATTENDANCE_TIMES,
+};
 
 /** Use the attendance windows saved in Settings (call after loading config). */
-export function setAttendanceTimes(t: AttendanceTimes): void {
-  attTimes = t;
+export function setAttendanceTimes(cfg: Pick<PayrollConfig, 'attendanceTimes' | 'attendanceSchedules'>): void {
+  attConfig = { attendanceTimes: cfg.attendanceTimes, attendanceSchedules: cfg.attendanceSchedules };
 }
-export function getAttendanceTimes(): AttendanceTimes {
-  return attTimes;
+/** The windows in effect on `workDate` (YYYY-MM-DD). */
+export function getAttendanceTimes(workDate: string): AttendanceTimes {
+  return attendanceTimesOf(attConfig, workDate);
 }
 /** Decimal hour when check-out closes (check-out time + grace). */
-export function checkoutCloseHour(t: AttendanceTimes = attTimes): number {
+export function checkoutCloseHour(t: AttendanceTimes): number {
   return hhmmToHour(t.checkOut) + t.checkOutGraceMin / 60;
 }
 
@@ -450,12 +454,12 @@ function closedAt(workDate: string, hour: number): boolean {
 
 /** True once the morning check-in window for `workDate` has closed. */
 export function isCheckinClosed(workDate: string): boolean {
-  return closedAt(workDate, hhmmToHour(attTimes.checkIn));
+  return closedAt(workDate, hhmmToHour(getAttendanceTimes(workDate).checkIn));
 }
 
 /** True once the check-out window (check-out time + grace) has closed. */
 export function isCheckoutClosed(workDate: string): boolean {
-  return closedAt(workDate, checkoutCloseHour());
+  return closedAt(workDate, checkoutCloseHour(getAttendanceTimes(workDate)));
 }
 
 /** Whether this session may edit AM IN for `workDate`. */

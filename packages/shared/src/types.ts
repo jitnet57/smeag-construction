@@ -162,6 +162,14 @@ export interface AttendanceTimes {
   checkOutGraceMin: number; // 15
   /** From this time the camera buttons switch to Overtime / Night shift in / out. */
   otButtonsFrom?: string;   // "16:35"
+  /** Lunch: the camera buttons record Lunch time in / out in this window. */
+  lunchStart?: string;      // "12:00"
+  lunchEnd?: string;        // "13:00"
+}
+
+/** Attendance times that apply from `from` (YYYY-MM-DD) until the next schedule's start. */
+export interface AttendanceSchedule extends AttendanceTimes {
+  from: string;
 }
 
 /**
@@ -199,6 +207,8 @@ export interface PayrollConfig {
   employeeFields?: EmployeeFieldDef[];
   /** Check-in / check-out windows (Settings → Attendance times). Falls back to DEFAULT_ATTENDANCE_TIMES. */
   attendanceTimes?: AttendanceTimes;
+  /** Dated schedules (Settings → Work schedule). Before the first one, attendanceTimes applies. */
+  attendanceSchedules?: AttendanceSchedule[];
   /** Canteen deduction cycle (OT·Canteen·Holidays screen). Falls back to DEFAULT_CANTEEN_CYCLE. */
   canteenCycle?: CanteenCycle;
   // deductions the employer applies per-employee (loans, cash advance, canteen)

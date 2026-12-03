@@ -1,5 +1,5 @@
 import type {
-  AttendanceRecord, CanteenCycle, AttendanceTimes, EmployeeFieldDef, PayPeriod, PayrollConfig, SkillDef } from "./types.js";
+  AttendanceRecord, AttendanceSchedule, CanteenCycle, AttendanceTimes, EmployeeFieldDef, PayPeriod, PayrollConfig, SkillDef } from "./types.js";
 
 // Default check-in / check-out windows. Editable in Settings; the saved value
 // lives in PayrollConfig.attendanceTimes and the database guard reads it too.
@@ -8,25 +8,52 @@ export const DEFAULT_ATTENDANCE_TIMES: AttendanceTimes = {
   checkOut: "17:00",
   checkOutGraceMin: 15,
   otButtonsFrom: "16:35",
+  lunchStart: "12:00",
+  lunchEnd: "13:00",
 };
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** The attendance windows in effect for a config (saved values, else the defaults). */
-export function attendanceTimesOf(
-  config: Pick<PayrollConfig, "attendanceTimes"> | null | undefined
-): AttendanceTimes {
-  const a = config?.attendanceTimes;
+type TimesConfig = Pick<PayrollConfig, "attendanceTimes" | "attendanceSchedules">;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Fill in missing / invalid values of a saved set of times with the defaults. */
+export function normalizeAttendanceTimes(a: Partial<AttendanceTimes> | null | undefined): AttendanceTimes {
   const d = DEFAULT_ATTENDANCE_TIMES;
+  const hm = (v: string | undefined, def: string | undefined) => (v && HHMM.test(v) ? v : def);
+  const grace = Number(a?.checkOutGraceMin);
   return {
-    checkIn: a && HHMM.test(a.checkIn) ? a.checkIn : d.checkIn,
-    checkOut: a && HHMM.test(a.checkOut) ? a.checkOut : d.checkOut,
-    checkOutGraceMin:
-      a && Number.isFinite(a.checkOutGraceMin) && a.checkOutGraceMin >= 0
-        ? Math.round(a.checkOutGraceMin)
-        : d.checkOutGraceMin,
-    otButtonsFrom: a?.otButtonsFrom && HHMM.test(a.otButtonsFrom) ? a.otButtonsFrom : d.otButtonsFrom,
+    checkIn: hm(a?.checkIn, d.checkIn)!,
+    checkOut: hm(a?.checkOut, d.checkOut)!,
+    checkOutGraceMin: a && Number.isFinite(grace) && grace >= 0 ? Math.round(grace) : d.checkOutGraceMin,
+    otButtonsFrom: hm(a?.otButtonsFrom, d.otButtonsFrom),
+    lunchStart: hm(a?.lunchStart, d.lunchStart),
+    lunchEnd: hm(a?.lunchEnd, d.lunchEnd),
   };
+}
+
+/** Saved dated schedules, valid ones only, sorted by start date. */
+export function attendanceSchedulesOf(config: TimesConfig | null | undefined): AttendanceSchedule[] {
+  return (config?.attendanceSchedules ?? [])
+    .filter((s) => s && ISO_DATE.test(s.from))
+    .map((s) => ({ ...normalizeAttendanceTimes(s), from: s.from }))
+    .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+}
+
+/**
+ * The attendance windows in effect on `date` (YYYY-MM-DD): the dated schedule
+ * with the latest start on or before it, else the base times, else the
+ * defaults. Without a date, the base times.
+ */
+export function attendanceTimesOf(config: TimesConfig | null | undefined, date?: string | null): AttendanceTimes {
+  if (date) {
+    const hit = attendanceSchedulesOf(config).filter((s) => s.from <= date).pop();
+    if (hit) {
+      const { from: _from, ...times } = hit;
+      return times;
+    }
+  }
+  return normalizeAttendanceTimes(config?.attendanceTimes);
 }
 
 /** "07:30" → 7.5 */
@@ -42,10 +69,11 @@ export function hhmmToHour(s: string): number {
  */
 export function otFromCheckout(
   pmOut: number | null | undefined,
-  config: Pick<PayrollConfig, "attendanceTimes"> | null | undefined
+  config: TimesConfig | null | undefined,
+  date?: string | null
 ): number | null {
   if (pmOut == null || !Number.isFinite(pmOut)) return null;
-  const over = pmOut - hhmmToHour(attendanceTimesOf(config).checkOut);
+  const over = pmOut - hhmmToHour(attendanceTimesOf(config, date).checkOut);
   // small epsilon so 18:30 stored as 18.4999… still counts as 1.5 h
   return over > 0 ? Math.min(24, Math.floor(over * 2 + 1e-6) / 2) : 0;
 }
@@ -94,11 +122,11 @@ export function nightPaidAsOvertime(
  * A field is null when the day has no times to judge it by (keep the stored value).
  */
 export function otNightHoursOf(
-  record: Pick<AttendanceRecord, "pmOut" | "otIn" | "otOut" | "nightIn" | "nightOut">,
-  config: Pick<PayrollConfig, "attendanceTimes" | "nightDifferential"> | null | undefined
+  record: Pick<AttendanceRecord, "date" | "pmOut" | "otIn" | "otOut" | "nightIn" | "nightOut">,
+  config: Pick<PayrollConfig, "attendanceTimes" | "attendanceSchedules" | "nightDifferential"> | null | undefined
 ): { otHours: number | null; nightHours: number | null } {
   const ok = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
-  const fromCheckout = otFromCheckout(record.pmOut, config);
+  const fromCheckout = otFromCheckout(record.pmOut, config, record.date);
   const otSpan = ok(record.otIn) && ok(record.otOut) ? [record.otIn, record.otOut] : null;
   const nightSpan = ok(record.nightIn) && ok(record.nightOut) ? [record.nightIn, record.nightOut] : null;
 
@@ -126,8 +154,8 @@ export function otNightHoursOf(
  * (AM IN) past the configured check-in time. 0 for absent days.
  */
 export function lateMinutesOf(
-  record: Pick<AttendanceRecord, "status" | "amIn" | "lateMinutes">,
-  config: Pick<PayrollConfig, "attendanceTimes"> | null | undefined
+  record: Pick<AttendanceRecord, "date" | "status" | "amIn" | "lateMinutes">,
+  config: TimesConfig | null | undefined
 ): number {
   if (record.status === "absent") return 0;
   if (record.lateMinutes != null && Number.isFinite(record.lateMinutes)) {
@@ -135,7 +163,7 @@ export function lateMinutesOf(
   }
   const amIn = record.amIn;
   if (amIn == null || !Number.isFinite(amIn)) return 0;
-  const over = (amIn - hhmmToHour(attendanceTimesOf(config).checkIn)) * 60;
+  const over = (amIn - hhmmToHour(attendanceTimesOf(config, record.date).checkIn)) * 60;
   // epsilon: 07:30 stored as 7.4999… must not read as 29 minutes
   return over > 0 ? Math.floor(over + 1e-6) : 0;
 }
@@ -145,8 +173,8 @@ export function lateMinutesOf(
  * (1 min → 1 h, 60 min → 1 h, 61 min → 2 h), capped at a standard day.
  */
 export function lateHoursCharged(
-  record: Pick<AttendanceRecord, "status" | "amIn" | "lateMinutes">,
-  config: Pick<PayrollConfig, "attendanceTimes" | "standardHoursPerDay"> | null | undefined
+  record: Pick<AttendanceRecord, "date" | "status" | "amIn" | "lateMinutes">,
+  config: Pick<PayrollConfig, "attendanceTimes" | "attendanceSchedules" | "standardHoursPerDay"> | null | undefined
 ): number {
   const min = lateMinutesOf(record, config);
   if (min <= 0) return 0;
@@ -163,14 +191,14 @@ export const BREAK_MINUTES = 15;
  * 0 for absent days and days without a check-out.
  */
 export function earlyOutBreakHours(
-  record: Pick<AttendanceRecord, "status" | "pmOut">,
-  config: Pick<PayrollConfig, "attendanceTimes"> | null | undefined
+  record: Pick<AttendanceRecord, "date" | "status" | "pmOut">,
+  config: TimesConfig | null | undefined
 ): number {
   if (record.status === "absent") return 0;
   const pmOut = record.pmOut;
   if (pmOut == null || !Number.isFinite(pmOut)) return 0;
   // epsilon: 17:00 stored as 16.9999… is not an early leave
-  const early = hhmmToHour(attendanceTimesOf(config).checkOut) - pmOut > 1e-6;
+  const early = hhmmToHour(attendanceTimesOf(config, record.date).checkOut) - pmOut > 1e-6;
   return early ? BREAK_MINUTES / 60 : 0;
 }
 

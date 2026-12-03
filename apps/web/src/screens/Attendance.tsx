@@ -5,7 +5,7 @@ import { onDataChanged } from '../offline';
 import { useI18n } from '../i18n';
 import { parseCsv } from '../lib/csv';
 import { readXlsx } from '../lib/xlsx';
-import { attendanceTimesOf, hhmmToHour } from '@brightem/shared';
+import { hhmmToHour } from '@brightem/shared';
 import {
   useAuth, canEditCheckin, canEditCheckout, canOverrideTimes, isTeamLeader, isAdmin, syncServerClock, manilaNow,
   setAttendanceTimes, getAttendanceTimes, checkoutCloseHour, phoneLast4,
@@ -14,9 +14,8 @@ import EmployeeHistoryModal from '../components/EmployeeHistoryModal';
 import CheckCameraModal, { KIND_SPEECH, speak, playKindSound, unlockSound } from '../components/CheckCameraModal';
 import { getDevicePhotos, addDevicePhoto } from '../lib/devicePhotos';
 
-// 12:00–13:00 (Manila) is lunch time: the camera buttons record the lunch break.
-const BREAK_START = 12;
-const BREAK_END = 13;
+// Lunch time (Settings, default 12:00–13:00 Manila): the camera buttons record
+// the lunch break.
 // From Settings' "OT buttons from" time (default 16:35 Manila) the camera
 // buttons switch to Overtime in / out and Night shift in / out (Check-out stays
 // until the worker has checked out).
@@ -299,12 +298,13 @@ export default function Attendance({ period }: Props) {
     api
       .getConfig()
       .then((cfg) => {
-        setAttendanceTimes(attendanceTimesOf(cfg));
+        setAttendanceTimes(cfg);
         setTick((n) => n + 1);
       })
       .catch(() => {});
   }, []);
-  const attTimes = getAttendanceTimes();
+  // The schedule in effect on the selected date (Settings → Work schedule).
+  const attTimes = getAttendanceTimes(selectedDate);
   const checkinMsg = (key: 'att.checkinLocked' | 'att.checkinOpen') => t(key).replace('{time}', attTimes.checkIn);
   const checkoutMsg = (key: 'att.checkoutLocked' | 'att.checkoutOpen') =>
     t(key).replace('{time}', hourClock(checkoutCloseHour(attTimes)));
@@ -362,12 +362,14 @@ export default function Attendance({ period }: Props) {
   const isLocked = (row: AttendanceRow) => !!row.record?.confirmed;
   const now = manilaNow();
   const isToday = selectedDate === now.date;
+  const BREAK_START = hhmmToHour(attTimes.lunchStart ?? '12:00');
+  const BREAK_END = hhmmToHour(attTimes.lunchEnd ?? '13:00');
   const breakTime = isToday && now.hour >= BREAK_START && now.hour < BREAK_END;
   // Break times are saved on the server row, so every phone agrees. "Lunch
   // time in" is always on (pressing it again restarts the lunch); "Lunch time
   // out" is on until it is recorded.
   const DAY_KINDS: AttendancePhotoKind[] = ['check_in', 'break_in', 'break_out', 'check_out'];
-  const OT_START = hhmmToHour(attendanceTimesOf({ attendanceTimes: attTimes }).otButtonsFrom!);
+  const OT_START = hhmmToHour(attTimes.otButtonsFrom ?? '16:35');
   // Which buttons a row shows right now: the day's buttons until OT_START, then
   // Check-out + Overtime in / out + Night shift in / out. Other dates keep the
   // day's buttons.
@@ -838,7 +840,7 @@ export default function Attendance({ period }: Props) {
         )}
         {breakTime && (
           <div className="text-xs rounded-lg px-3 py-2 mb-3 bg-amber-50 text-amber-800">
-            ☕ {t('att.breakBanner')}
+            ☕ {t('att.breakBanner').replace('{start}', attTimes.lunchStart ?? '12:00').replace('{end}', attTimes.lunchEnd ?? '13:00')}
           </div>
         )}
         {lockedCount > 0 && (

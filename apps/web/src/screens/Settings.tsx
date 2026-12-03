@@ -4,6 +4,7 @@ import {
   DEFAULT_SKILLS,
   FOREMAN_TEAM_KEY,
   attendanceTimesOf,
+  attendanceSchedulesOf,
   hhmmToHour,
   REQUIRED_EMPLOYEE_FIELDS,
   employeeFieldsOf,
@@ -17,10 +18,11 @@ import type {
   EmployeeFieldDef,
   EmployeeFieldType,
   AttendanceTimes,
+  AttendanceSchedule,
 } from '@brightem/shared';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { setAttendanceTimes } from '../auth';
+import { setAttendanceTimes, manilaNow } from '../auth';
 
 // 17.25 → "17:15"
 const hourToHhmm = (h: number) => {
@@ -81,9 +83,33 @@ export default function Settings() {
     });
   };
 
-  const updateAttTimes = (patch: Partial<AttendanceTimes>) => {
+  // Work schedule columns: index -1 = base times (before any dated schedule),
+  // 0.. = dated schedules in the order shown.
+  const schedules = config?.attendanceSchedules ?? [];
+  const updateAttTimes = (col: number, patch: Partial<AttendanceSchedule>) => {
     if (!config) return;
-    setConfig({ ...config, attendanceTimes: { ...attendanceTimesOf(config), ...patch } });
+    if (col < 0) {
+      setConfig({ ...config, attendanceTimes: { ...attendanceTimesOf(config), ...patch } });
+    } else {
+      setConfig({
+        ...config,
+        attendanceSchedules: schedules.map((sc, i) => (i === col ? { ...sc, ...patch } : sc)),
+      });
+    }
+  };
+  const addSchedule = () => {
+    if (!config) return;
+    // Starts from the latest schedule's times, on the Friday after today
+    // (pay weeks run Friday → Thursday).
+    const last = schedules.length ? schedules[schedules.length - 1] : attendanceTimesOf(config);
+    const d = new Date();
+    d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7 || 7));
+    const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    setConfig({ ...config, attendanceSchedules: [...schedules, { ...last, from }] });
+  };
+  const removeSchedule = (col: number) => {
+    if (!config || !confirm(t('set.schedRemoveConfirm'))) return;
+    setConfig({ ...config, attendanceSchedules: schedules.filter((_, i) => i !== col) });
   };
 
   const updateSkill = (i: number, patch: Partial<SkillDef>) =>
@@ -195,16 +221,26 @@ export default function Settings() {
     if (!finalSkills) return;
     const finalFields = finalizeFields();
     if (!finalFields) return;
+    const dates = schedules.map((sc) => sc.from);
+    if (dates.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d))) {
+      alert(t('set.schedNeedDate'));
+      return;
+    }
+    if (new Set(dates).size !== dates.length) {
+      alert(t('set.schedDupDate'));
+      return;
+    }
     setSaving(true);
     try {
       const next = {
         ...config,
         attendanceTimes: attendanceTimesOf(config),
+        attendanceSchedules: attendanceSchedulesOf(config),
         skills: finalSkills,
         employeeFields: finalFields,
       };
       await api.updateConfig(next);
-      setAttendanceTimes(next.attendanceTimes);
+      setAttendanceTimes(next);
       setConfig(next);
       setSkills(finalSkills.map((sk) => ({ ...sk })));
       setFields(finalFields.map((f) => ({ ...f })));
@@ -368,63 +404,112 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* Check-in / check-out times */}
+      {/* Work schedule by start date */}
       {(() => {
-        const at = attendanceTimesOf(config);
-        const closeAt = hourToHhmm(hhmmToHour(at.checkOut) + at.checkOutGraceMin / 60);
+        const cols: { col: number; from: string | null; at: AttendanceTimes }[] = [
+          { col: -1, from: null, at: attendanceTimesOf(config) },
+          ...schedules.map((sc, i) => ({ col: i, from: sc.from, at: { ...attendanceTimesOf(config), ...sc } })),
+        ];
+        const today = manilaNow().date;
+        const inEffect = attendanceSchedulesOf(config).filter((sc) => sc.from <= today).pop()?.from ?? null;
+        const timeRow = (label: string, key: 'checkIn' | 'checkOut' | 'lunchStart' | 'lunchEnd' | 'otButtonsFrom', cond?: string) => (
+          <tr key={key}>
+            <td className="whitespace-nowrap">{label}</td>
+            {cols.map((c) => (
+              <td key={c.col} className="text-center">
+                <input
+                  type="time"
+                  aria-label={`${label} ${c.from ?? t('set.schedBase')}`}
+                  value={c.at[key] ?? ''}
+                  onChange={(e) => e.target.value && updateAttTimes(c.col, { [key]: e.target.value })}
+                  className="border border-line rounded px-2 py-1 w-28 text-center"
+                />
+              </td>
+            ))}
+            <td className="text-xs text-muted min-w-[12rem]">{cond}</td>
+          </tr>
+        );
         return (
           <div className="panel">
-            <h3 className="text-sm font-bold text-dark mb-3">
-              <span className="inline-block w-1 h-4 bg-primary rounded mr-2" />
-              {t('set.attTitle')}
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 className="text-sm font-bold text-dark">
+                <span className="inline-block w-1 h-4 bg-primary rounded mr-2" />
+                {t('set.schedTitle')}
+              </h3>
+              <button type="button" className="btn ghost !py-1 text-xs" onClick={addSchedule}>
+                + {t('set.schedAdd')}
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table>
+                <thead>
+                  <tr>
+                    <th>{t('set.schedFrom')}</th>
+                    {cols.map((c) => (
+                      <th key={c.col} className="text-center align-top">
+                        {c.from == null ? (
+                          <div className="py-1">{t('set.schedBase')}</div>
+                        ) : (
+                          <div className="flex items-center justify-center gap-1">
+                            <input
+                              type="date"
+                              aria-label={t('set.schedFrom')}
+                              value={c.from}
+                              onChange={(e) => updateAttTimes(c.col, { from: e.target.value })}
+                              className="border border-line rounded px-1 py-1 w-36 text-center font-normal"
+                            />
+                            <button
+                              type="button"
+                              title={t('set.schedRemove')}
+                              aria-label={t('set.schedRemove')}
+                              onClick={() => removeSchedule(c.col)}
+                              className="text-muted hover:text-red-600 px-1"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        )}
+                        {c.from === inEffect && (
+                          <div className="text-[11px] font-normal text-green-700">{t('set.schedNow')}</div>
+                        )}
+                      </th>
+                    ))}
+                    <th />
+                  </tr>
+                </thead>
                 <tbody>
+                  {timeRow(t('set.attCheckIn'), 'checkIn', t('set.attCheckInCond'))}
+                  {timeRow(t('set.schedLunchStart'), 'lunchStart', t('set.schedLunchCond'))}
+                  {timeRow(t('set.schedLunchEnd'), 'lunchEnd')}
+                  {timeRow(t('set.attCheckOut'), 'checkOut', t('set.schedCheckOutCond'))}
                   <tr>
-                    <td>{t('set.attCheckIn')}</td>
-                    <td className="text-center">
-                      <input
-                        type="time"
-                        value={at.checkIn}
-                        onChange={(e) => e.target.value && updateAttTimes({ checkIn: e.target.value })}
-                        className="border border-line rounded px-2 py-1 w-28 text-center"
-                      />
-                    </td>
-                    <td>{t('set.attCheckInCond')}</td>
+                    <td className="whitespace-nowrap">{t('set.attGrace')}</td>
+                    {cols.map((c) => (
+                      <td key={c.col} className="text-center whitespace-nowrap">
+                        <input
+                          type="number"
+                          min={0}
+                          max={240}
+                          step={1}
+                          aria-label={`${t('set.attGrace')} ${c.from ?? t('set.schedBase')}`}
+                          value={c.at.checkOutGraceMin}
+                          onChange={(e) =>
+                            updateAttTimes(c.col, { checkOutGraceMin: Math.max(0, Math.round(Number(e.target.value) || 0)) })
+                          }
+                          className="border border-line rounded px-2 py-1 w-16 text-center"
+                        />{' '}
+                        <span className="text-xs text-muted">
+                          → {hourToHhmm(hhmmToHour(c.at.checkOut) + c.at.checkOutGraceMin / 60)}
+                        </span>
+                      </td>
+                    ))}
+                    <td className="text-xs text-muted">{t('set.schedGraceCond')}</td>
                   </tr>
-                  <tr>
-                    <td>{t('set.attCheckOut')}</td>
-                    <td className="text-center">
-                      <input
-                        type="time"
-                        value={at.checkOut}
-                        onChange={(e) => e.target.value && updateAttTimes({ checkOut: e.target.value })}
-                        className="border border-line rounded px-2 py-1 w-28 text-center"
-                      />
-                    </td>
-                    <td />
-                  </tr>
-                  <tr>
-                    <td>{t('set.attGrace')}</td>
-                    <td className="text-center">
-                      <input
-                        type="number"
-                        min={0}
-                        max={240}
-                        step={1}
-                        value={at.checkOutGraceMin}
-                        onChange={(e) =>
-                          updateAttTimes({ checkOutGraceMin: Math.max(0, Math.round(Number(e.target.value) || 0)) })
-                        }
-                        className="border border-line rounded px-2 py-1 w-20 text-center"
-                      />
-                    </td>
-                    <td>{t('set.attGraceCond').replace('{time}', closeAt)}</td>
-                  </tr>
+                  {timeRow(t('set.otButtonsFrom'), 'otButtonsFrom', t('set.otButtonsFromCond'))}
                 </tbody>
               </table>
             </div>
+            <div className="note">{t('set.schedNote')}</div>
             <div className="note">{t('set.attNote')}</div>
           </div>
         );
@@ -432,7 +517,6 @@ export default function Settings() {
 
       {/* Overtime & night shift */}
       {(() => {
-        const at = attendanceTimesOf(config);
         const nd = config.nightDifferential;
         const paidAsOt = nd.paidAsOvertime !== false;
         return (
@@ -445,21 +529,9 @@ export default function Settings() {
               <table>
                 <tbody>
                   <tr>
-                    <td>{t('set.otButtonsFrom')}</td>
-                    <td className="text-center">
-                      <input
-                        type="time"
-                        value={at.otButtonsFrom}
-                        onChange={(e) => e.target.value && updateAttTimes({ otButtonsFrom: e.target.value })}
-                        className="border border-line rounded px-2 py-1 w-28 text-center"
-                      />
-                    </td>
-                    <td>{t('set.otButtonsFromCond')}</td>
-                  </tr>
-                  <tr>
                     <td>{t('set.otCount')}</td>
                     <td className="text-center whitespace-nowrap">× {config.overtime.regularDay}</td>
-                    <td>{t('set.otCountCond').replace('{time}', at.checkOut)}</td>
+                    <td>{t('set.otCountCond')}</td>
                   </tr>
                   <tr>
                     <td>{t('set.nightStart')}</td>

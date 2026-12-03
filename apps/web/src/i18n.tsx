@@ -665,8 +665,8 @@ const DICT = {
   'att.onBreak': { en: 'at lunch', ko: '점심 중' },
   'att.thCamera': { en: 'Photo check', ko: '사진 체크' },
   'att.breakBanner': {
-    en: 'Lunch time (12:00–13:00): tap Lunch time in, and Lunch time out when the worker comes back.',
-    ko: '점심 시간(12:00–13:00): 점심 시작을 찍고, 복귀할 때 점심 종료를 찍으세요.',
+    en: 'Lunch time ({start}–{end}): tap Lunch time in, and Lunch time out when the worker comes back.',
+    ko: '점심 시간({start}–{end}): 점심 시작을 찍고, 복귀할 때 점심 종료를 찍으세요.',
   },
   'att.camOnlyToday': { en: 'Photo check-in works for today only.', ko: '사진 체크인은 오늘 날짜에서만 가능합니다.' },
   'att.cameraUnavailable': {
@@ -877,6 +877,33 @@ const DICT = {
     en: '※ Asia/Manila time, judged by the server clock. After a cutoff only Emmeline Hwang, Jaesun Hwang or Carlo can change that time. Applies to the camera buttons and to saving.',
     ko: '※ 마닐라 시간, 서버 시계 기준. 마감 이후에는 Emmeline Hwang, Jaesun Hwang, Carlo만 해당 시간을 수정할 수 있습니다. 카메라 버튼과 저장 모두에 적용됩니다.',
   },
+  'set.schedTitle': { en: 'Work schedule by start date', ko: '시작일별 근무시간표' },
+  'set.schedAdd': { en: 'Add start date', ko: '시작일 추가' },
+  'set.schedFrom': { en: 'Applies from', ko: '적용 시작일' },
+  'set.schedBase': { en: 'Before that (base)', ko: '그 이전 (기본)' },
+  'set.schedNow': { en: 'in effect today', ko: '오늘 적용 중' },
+  'set.schedRemove': { en: 'Remove this schedule', ko: '이 시간표 삭제' },
+  'set.schedRemoveConfirm': {
+    en: 'Remove this schedule? Its dates go back to the previous schedule after Save.',
+    ko: '이 시간표를 삭제할까요? 저장하면 해당 날짜들은 이전 시간표를 따릅니다.',
+  },
+  'set.schedNeedDate': { en: 'Enter a start date for every schedule.', ko: '모든 시간표에 적용 시작일을 넣어 주세요.' },
+  'set.schedDupDate': { en: 'Two schedules have the same start date.', ko: '적용 시작일이 같은 시간표가 두 개 있습니다.' },
+  'set.schedLunchStart': { en: 'Lunch start', ko: '점심 시작' },
+  'set.schedLunchEnd': { en: 'Lunch end', ko: '점심 종료' },
+  'set.schedLunchCond': {
+    en: 'In this window the camera buttons record Lunch time in / out.',
+    ko: '이 시간 동안 카메라 버튼이 점심 시작 / 종료를 기록합니다.',
+  },
+  'set.schedCheckOutCond': {
+    en: 'End of the regular day. Check-out after it counts as overtime; before it loses the paid break.',
+    ko: '정규 근무 종료. 이후 체크아웃은 오버타임, 이전 체크아웃은 유급 휴식 공제.',
+  },
+  'set.schedGraceCond': { en: 'Minutes after check-out time; → when check-out closes.', ko: '체크아웃 시간 이후 분; → 체크아웃 마감 시각.' },
+  'set.schedNote': {
+    en: '※ Each date uses the schedule with the latest start date on or before it, for the camera buttons, cutoffs, lateness and OT. Past weeks keep their own schedule when payroll is recalculated, so add a new start date instead of editing an old column.',
+    ko: '※ 각 날짜는 그 날짜 이전의 가장 최근 시작일 시간표를 씁니다 (카메라 버튼, 마감, 지각, OT 모두). 급여를 다시 계산해도 지난 주는 그 주 시간표 그대로이므로, 시간이 바뀌면 기존 칸을 고치지 말고 시작일을 추가하세요.',
+  },
   'set.shiftTitle': { en: 'Overtime · Night Shift', ko: '오버타임 · 나이트 쉬프트' },
   'set.otButtonsFrom': { en: 'OT / Night buttons from', ko: 'OT / 나이트 버튼 시작 시간' },
   'set.otButtonsFromCond': {
@@ -885,8 +912,8 @@ const DICT = {
   },
   'set.otCount': { en: 'Overtime hours', ko: '오버타임 시간 산정' },
   'set.otCountCond': {
-    en: 'The larger of (check-out past {time}) and (Overtime in → out), in whole half-hours. Paid at the Regular OT multiplier.',
-    ko: '({time} 이후 체크아웃 시간)과 (오버타임 인 → 아웃) 중 큰 값, 30분 단위 내림. 평일 초과근무 배수로 지급.',
+    en: 'The larger of (check-out past that day\'s check-out time) and (Overtime in → out), in whole half-hours. Paid at the Regular OT multiplier.',
+    ko: '(그날 체크아웃 시간 이후 체크아웃)과 (오버타임 인 → 아웃) 중 큰 값, 30분 단위 내림. 평일 초과근무 배수로 지급.',
   },
   'set.nightStart': { en: 'Night window start', ko: '야간 시간대 시작' },
   'set.nightEnd': { en: 'Night window end', ko: '야간 시간대 종료' },
