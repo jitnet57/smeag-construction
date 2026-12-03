@@ -512,7 +512,11 @@ const DICT = {
   'dash.workedManHr': { en: 'Worked', ko: '근무' },
   'dash.totalDeductions': { en: 'Total Deductions', ko: '공제 합계' },
   'dash.deductNote': { en: 'SSS · PhilHealth · loans, etc.', ko: 'SSS·PhilHealth·대출 등' },
-  'dash.manpowerTitle': { en: 'Daily Site Manpower (6/19–6/25)', ko: '일별 현장 투입 인력 (6/19~6/25)' },
+  'dash.manpowerTitle': { en: 'Daily Site Manpower', ko: '일별 현장 투입 인력' },
+  'dash.manpowerHint': {
+    en: '▸ Click a bar to see who was present that day, by crew or by skill.',
+    ko: '▸ 막대를 클릭하면 그날 출근자를 팀별·능력별로 볼 수 있습니다.',
+  },
   'dash.crewStatus': { en: 'Crew Status', ko: '조별 현황' },
   'dash.thCrew': { en: 'Crew (Foreman)', ko: '조 (반장)' },
   'dash.thHeadcount': { en: 'Headcount', ko: '인원' },

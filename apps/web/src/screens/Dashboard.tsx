@@ -12,6 +12,7 @@ import { UNIT_WORK_ITEMS } from '@brightem/shared';
 import { api } from '../api';
 import { onDataChanged } from '../offline';
 import { useI18n } from '../i18n';
+import DayWorkersModal from '../components/DayWorkersModal';
 import type { TKey } from '../i18n';
 
 const FLOORS = [4, 5, 6, 7, 8, 9, 10, 11];
@@ -148,6 +149,7 @@ export default function Dashboard({ period }: Props): JSX.Element {
   const [openMat, setOpenMat] = useState<UnitWorkItem | null>(null);
   const [openWork, setOpenWork] = useState<UnitWorkItem | null>(null);
   const [showCompare, setShowCompare] = useState(false);
+  const [openDay, setOpenDay] = useState<DayBar | null>(null);
 
   useEffect(() => {
     api.getEmployees().then(setAllEmployees);
@@ -742,10 +744,18 @@ export default function Dashboard({ period }: Props): JSX.Element {
         <h3 className="text-sm font-bold text-dark mb-3.5">
           <span className="inline-block w-1 h-4 bg-primary rounded mr-2" />
           {t('dash.manpowerTitle')}
+          {dayBars.length > 0 &&
+            ` (${dayBars[0].md}–${dayBars[dayBars.length - 1].md})`}
         </h3>
+        <p className="text-xs text-muted mb-1">{t('dash.manpowerHint')}</p>
         <div className="flex items-end gap-3.5 h-40 py-2.5">
           {dayBars.map((bar) => (
-            <div key={bar.date} className="flex-1 flex flex-col items-center gap-1.5">
+            <button
+              type="button"
+              key={bar.date}
+              onClick={() => setOpenDay(bar)}
+              className="flex-1 flex flex-col items-center gap-1.5 cursor-pointer hover:opacity-80"
+            >
               <div className="text-xs font-bold text-dark">{bar.count}</div>
               <div
                 className="w-full bg-gradient-to-t from-primary to-blue-400 rounded-t"
@@ -754,10 +764,19 @@ export default function Dashboard({ period }: Props): JSX.Element {
               <div className="text-xs text-muted">
                 {bar.md} {t(bar.dowKey as Parameters<typeof t>[0])}
               </div>
-            </div>
+            </button>
           ))}
         </div>
       </div>
+      {openDay && (
+        <DayWorkersModal
+          date={openDay.date}
+          label={`${openDay.md} ${t(openDay.dowKey as Parameters<typeof t>[0])}`}
+          records={fAttendance}
+          employees={employees}
+          onClose={() => setOpenDay(null)}
+        />
+      )}
 
       {/* Crew Summary Table */}
       <div className="panel">
