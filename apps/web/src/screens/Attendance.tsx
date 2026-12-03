@@ -385,10 +385,9 @@ export default function Attendance({ period }: Props) {
     const f = EXTRA_FIELD[kind];
     return f != null && row.record?.[f] != null;
   };
+  // Overtime out / Night shift out are on even without the matching "in".
   const extraBlocked = (row: AttendanceRow, kind: AttendancePhotoKind) =>
-    extraDone(row, kind)
-      || (kind === 'ot_out' && row.record?.otIn == null)
-      || (kind === 'night_out' && row.record?.nightIn == null);
+    extraDone(row, kind);
   // Workers whose photo is being saved right now: every button of theirs stays
   // off until the server answers, so a second tap cannot record twice.
   const [saving, setSaving] = useState<Set<string>>(() => new Set());
@@ -407,10 +406,7 @@ export default function Attendance({ period }: Props) {
     !isToday ? t('att.camOnlyToday')
       : isLocked(row) ? undefined
       : EXTRA_FIELD[kind] ? (
-        extraDone(row, kind) ? t('att.alreadyDone')
-          : kind === 'ot_out' && row.record?.otIn == null ? t('att.otNotIn')
-          : kind === 'night_out' && row.record?.nightIn == null ? t('att.nightNotIn')
-          : undefined)
+        extraDone(row, kind) ? t('att.alreadyDone') : undefined)
       : checkedOut(row) ? t('att.alreadyCheckedOut')
       : kind === 'check_in' && amInLocked ? checkinMsg('att.checkinLocked')
       : kind === 'check_in' && checkedIn(row) ? t('att.alreadyCheckedIn')
