@@ -73,6 +73,7 @@ const TEAM_LEADER_SCREENS: ScreenKey[] = ['attendance', 'messages', 'skills', 't
 // team leader sees (with admin rights kept), 'admin' shows every menu.
 type View = 'staff' | 'admin';
 const VIEW_KEY = 'brightem.view'; // "<token>:<view>", kept for this browser tab
+const SCREEN_KEY = 'brightem.screen'; // + ":<username>:<view>" → last open screen, this tab
 
 // Task Assign · Unit Progress · Materials · Material Stock · Settings are
 // hidden from everyone except Kenneth's account (phone login 0000).
@@ -228,9 +229,16 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
   const bottomTabs = BOTTOM_TABS.filter((n) => canOpen(role, n.key, view, unlocked));
   const [pwOpen, setPwOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
-  const [currentScreen, setCurrentScreen] = useState<ScreenKey>(
-    role === 'team_leader' || view === 'staff' ? 'attendance' : 'dashboard'
-  );
+  // Remember the open screen for this tab so a browser refresh lands back on it.
+  const screenKey = `${SCREEN_KEY}:${session!.username}:${view}`;
+  const [currentScreen, setCurrentScreen] = useState<ScreenKey>(() => {
+    const saved = sessionStorage.getItem(screenKey) as ScreenKey | null;
+    if (saved && saved in SCREEN_TITLES && canOpen(role, saved, view, unlocked)) return saved;
+    return role === 'team_leader' || view === 'staff' ? 'attendance' : 'dashboard';
+  });
+  useEffect(() => {
+    sessionStorage.setItem(screenKey, currentScreen);
+  }, [screenKey, currentScreen]);
   const [currentPeriod, setCurrentPeriod] = useState<PayPeriod | null>(null);
   const [periods, setPeriods] = useState<PayPeriod[]>([]);
   const unread = useUnreadMessages(session!.token);

@@ -262,13 +262,14 @@ export function weeklyPeriodFor(date: string): PayPeriod {
 // ============================================================================
 // CANTEEN DEDUCTION CYCLE
 // ----------------------------------------------------------------------------
-// Canteen charges are deducted every 2nd pay week (sheet CANTEEN). Weeks are
-// counted from the anchor week; a deduction week takes all charges from the
-// last `cycleWeeks` pay weeks.
+// Canteen charges are deducted every pay week by default (cycleWeeks 1: a
+// week's charges come off that same week's pay). The cycle can be widened in
+// OT · Canteen · Holidays; weeks are then counted from the anchor week and a
+// deduction week takes all charges from the last `cycleWeeks` pay weeks.
 // ============================================================================
 
 export const DEFAULT_CANTEEN_CYCLE: CanteenCycle = {
-  cycleWeeks: 2,
+  cycleWeeks: 1, // every pay week
   anchorStart: "2026-11-20", // pay week NOV 20-26, 2026 (paid NOV 28) deducted canteen
 };
 

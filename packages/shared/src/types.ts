@@ -163,7 +163,7 @@ export interface AttendanceTimes {
  * weeks.
  */
 export interface CanteenCycle {
-  cycleWeeks: number;   // 2
+  cycleWeeks: number;   // 1 = every pay week (default)
   anchorStart: string;  // "2026-11-20"
 }
 

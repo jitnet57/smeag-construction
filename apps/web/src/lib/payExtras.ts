@@ -4,7 +4,8 @@
 //   * OT of a day = hours past the check-out time by the worker's own PM OUT;
 //     an OT entry for that day replaces it
 //   * a worker present on a calendar holiday gets that holiday's premium
-//   * canteen charges are deducted every `cycleWeeks` pay weeks (2), all at once
+//   * canteen charges are deducted every `cycleWeeks` pay weeks (default 1 =
+//     each week's charges come off that week's pay)
 import { canteenWindowFor, otFromCheckout } from '@brightem/shared';
 import type {
   AttendanceRecord,
