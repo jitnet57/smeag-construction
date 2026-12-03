@@ -10,14 +10,35 @@
 //          away when online. Network down → stored in an outbox (IndexedDB)
 //          and a synthetic success is returned, so the screen carries on.
 //   Sync   the outbox is replayed in order when the browser comes back online,
-//          every 30 s, and before any read while it is non-empty.
+//          every 30 s, and before any read while it is non-empty. With the
+//          app in the background or closed, the service worker sends it via
+//          Background Sync (Android Chrome) — see outboxCore.ts / sw.ts.
 //   Overlay while writes are still queued, reads apply them to the cached
 //          rows (eq/gte/lte/in filters), so entered data stays on screen.
 // ============================================================================
 
-const DB_NAME = 'brightem-offline';
-const CACHE = 'cache';
-const OUTBOX = 'outbox';
+import {
+  CACHE,
+  SYNC_MESSAGE,
+  SYNC_TAG,
+  bodyRows,
+  dropConfirmedAttendance,
+  failedTakeAll,
+  outboxAdd,
+  outboxAll,
+  outboxCount,
+  outboxDel,
+  outboxPut,
+  replayOutbox,
+  restoreBody,
+  rowsText,
+  tx,
+  type FailedItem,
+  type OutboxEntry,
+  type Row,
+  type StoredBody,
+} from './outboxCore';
+
 const READ_TIMEOUT_MS = 10_000;
 const DEGRADED_MS = 20_000; // after a failure, skip the network for this long
 const SYNC_INTERVAL_MS = 30_000;
@@ -28,63 +49,10 @@ const CACHEABLE_RPC = new Set(['app_session', 'app_list_accounts', 'app_messages
 
 const nativeFetch: typeof fetch = (...args) => fetch(...args);
 
-// ---- IndexedDB (tiny promise wrapper) --------------------------------------
-let _db: Promise<IDBDatabase> | null = null;
-function db(): Promise<IDBDatabase> {
-  if (_db) return _db;
-  _db = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const d = req.result;
-      if (!d.objectStoreNames.contains(CACHE)) d.createObjectStore(CACHE);
-      if (!d.objectStoreNames.contains(OUTBOX))
-        d.createObjectStore(OUTBOX, { autoIncrement: true });
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-  return _db;
-}
-
-function tx<T>(
-  store: string,
-  mode: IDBTransactionMode,
-  fn: (s: IDBObjectStore) => IDBRequest<T>
-): Promise<T> {
-  return db().then(
-    (d) =>
-      new Promise<T>((resolve, reject) => {
-        const t = d.transaction(store, mode);
-        const r = fn(t.objectStore(store));
-        t.oncomplete = () => resolve(r.result);
-        t.onerror = () => reject(t.error);
-        t.onabort = () => reject(t.error);
-      })
-  );
-}
-
 interface CacheEntry {
   table: string;
   body: string; // raw response text
   at: number;
-}
-
-type StoredBody =
-  | { kind: 'none' }
-  | { kind: 'text'; text: string }
-  | { kind: 'form'; entries: Array<[string, string | Blob, string?]> }
-  | { kind: 'blob'; blob: Blob };
-
-interface OutboxEntry {
-  key?: number;
-  url: string;
-  method: string;
-  headers: Record<string, string>;
-  body: StoredBody;
-  table: string | null; // REST table, null for storage
-  at: number;
-  /** App-level intent from the INTENT_HEADER (never sent to the server). */
-  intent?: string;
 }
 
 /**
@@ -132,21 +100,13 @@ function readFailed(): unknown[] {
     return [];
   }
 }
-/** Rows a sync deliberately did not send (shown in the red badge). */
-function recordSkipped(e: OutboxEntry, rows: Row[], reason: string) {
-  const list = readFailed();
-  for (const r of rows) list.push({ url: e.url, method: e.method, status: 409, error: reason, row: r, at: e.at });
+/** Add lines to the red "not synced" badge. */
+function recordFailed(items: FailedItem[]) {
+  if (!items.length) return;
+  const list = [...readFailed(), ...items];
   localStorage.setItem(FAILED_KEY, JSON.stringify(list.slice(-50)));
-  setStatus({ failed: list.length });
-  console.warn('[offline] not synced —', reason, rows);
-}
-
-function recordFailed(e: OutboxEntry, statusCode: number, text: string) {
-  const list = readFailed();
-  list.push({ url: e.url, method: e.method, status: statusCode, error: text.slice(0, 500), at: e.at });
-  localStorage.setItem(FAILED_KEY, JSON.stringify(list.slice(-50)));
-  setStatus({ failed: list.length });
-  console.warn('[offline] queued write rejected by server', statusCode, e.url, text);
+  setStatus({ failed: Math.min(list.length, 50) });
+  console.warn('[offline] not synced —', items);
 }
 
 let degradedUntil = 0;
@@ -211,18 +171,6 @@ async function storeBody(body: BodyInit | null | undefined): Promise<StoredBody>
   if (body instanceof Blob) return { kind: 'blob', blob: body };
   return { kind: 'text', text: await new Response(body).text() };
 }
-function restoreBody(b: StoredBody): BodyInit | undefined {
-  if (b.kind === 'none') return undefined;
-  if (b.kind === 'text') return b.text;
-  if (b.kind === 'blob') return b.blob;
-  const fd = new FormData();
-  for (const [k, v, name] of b.entries) {
-    if (typeof v === 'string') fd.append(k, v);
-    else fd.append(k, v, name);
-  }
-  return fd;
-}
-
 // ---- mini PostgREST filter evaluation (for the overlay) ---------------------
 const NON_FILTER = new Set(['select', 'order', 'on_conflict', 'limit', 'offset', 'columns']);
 type Filter = { col: string; op: string; val: string };
@@ -287,18 +235,6 @@ function matches(row: Record<string, unknown>, filters: Filter[]): boolean {
   return true;
 }
 
-type Row = Record<string, unknown>;
-
-function bodyRows(e: OutboxEntry): Row[] {
-  if (e.body.kind !== 'text') return [];
-  try {
-    const v = JSON.parse(e.body.text);
-    return Array.isArray(v) ? v : v && typeof v === 'object' ? [v] : [];
-  } catch {
-    return [];
-  }
-}
-
 /** Apply one queued write to a list of rows from a GET with `readFilters`. */
 function applyOp(rows: Row[], e: OutboxEntry, readFilters: Filter[]): Row[] {
   const u = new URL(e.url);
@@ -353,37 +289,6 @@ function cacheKey(method: string, url: string, body?: string): string {
 const cacheGet = (k: string) => tx<CacheEntry | undefined>(CACHE, 'readonly', (s) => s.get(k));
 const cachePut = (k: string, v: CacheEntry) => tx(CACHE, 'readwrite', (s) => s.put(v, k));
 
-// ---- outbox -----------------------------------------------------------------
-async function outboxAll(): Promise<OutboxEntry[]> {
-  const d = await db();
-  return new Promise((resolve, reject) => {
-    const out: OutboxEntry[] = [];
-    const t = d.transaction(OUTBOX, 'readonly');
-    const req = t.objectStore(OUTBOX).openCursor();
-    req.onsuccess = () => {
-      const c = req.result;
-      if (!c) return;
-      out.push({ ...(c.value as OutboxEntry), key: c.key as number });
-      c.continue();
-    };
-    t.oncomplete = () => resolve(out);
-    t.onerror = () => reject(t.error);
-  });
-}
-const outboxAdd = (e: OutboxEntry) => tx(OUTBOX, 'readwrite', (s) => s.add(e));
-const outboxDel = (k: number) => tx(OUTBOX, 'readwrite', (s) => s.delete(k));
-const outboxPut = (k: number, e: OutboxEntry) =>
-  tx(OUTBOX, 'readwrite', (s) => s.put({ ...e, key: undefined }, k));
-
-function rowsText(e: OutboxEntry, rows: Row[], wasArray: boolean): { url: string; body: StoredBody } {
-  const u = new URL(e.url);
-  if (u.searchParams.has('columns')) {
-    const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))];
-    u.searchParams.set('columns', cols.map((c) => `"${c}"`).join(','));
-  }
-  return { url: u.toString(), body: { kind: 'text', text: JSON.stringify(wasArray ? rows : rows[0]) } };
-}
-
 /**
  * No duplicates in the queue: when an upsert is queued for a key (e.g. one
  * worker on one date) that an earlier queued upsert already holds, the old
@@ -426,7 +331,7 @@ async function compactUpserts(entry: OutboxEntry): Promise<OutboxEntry> {
 }
 
 async function refreshPending() {
-  const n = await tx<number>(OUTBOX, 'readonly', (s) => s.count());
+  const n = await outboxCount();
   setStatus({ pending: n });
   return n;
 }
@@ -459,51 +364,52 @@ let flushing: Promise<boolean> | null = null;
 export function flushOutbox(): Promise<boolean> {
   if (flushing) return flushing;
   flushing = (async () => {
-    let sent = 0;
     if (!navigator.onLine) return false;
+    let sent = 0;
     try {
-      // Loop so writes queued while a sync is running go out in the same pass.
-      for (;;) {
-        const entries = await outboxAll();
-        if (!entries.length) return true;
-        setStatus({ syncing: true });
-        for (const e of entries) {
-          let res: Response;
-          try {
-            const send = await dropConfirmedAttendance(e);
-            if (!send) {
-              await outboxDel(e.key!);
-              await refreshPending();
-              sent++; // the screen should reload to show the locked rows
-              continue;
-            }
-            res = await nativeFetch(send.url, {
-              method: send.method,
-              headers: send.headers,
-              body: restoreBody(send.body),
-            });
-          } catch {
-            markDown();
-            return false;
-          }
-          markUp();
-          if (res.status >= 500 || res.status === 429) {
-            return false; // transient — keep it and retry later
-          }
-          if (!res.ok) recordFailed(e, res.status, await res.text().catch(() => ''));
-          else sent++;
-          await outboxDel(e.key!);
-          await refreshPending();
-        }
-      }
+      const r = await replayOutbox({
+        fetch: nativeFetch,
+        onFailed: recordFailed,
+        onSkipped: recordFailed,
+        onStart: () => setStatus({ syncing: true }),
+        onUp: markUp,
+        onProgress: () => void refreshPending(),
+      });
+      sent = r.sent;
+      if (r.networkDown) markDown();
+      // Not everything went out: let the service worker finish it later,
+      // even if the app is closed by then.
+      if (!r.done) requestBackgroundSync();
+      return r.done;
     } finally {
       setStatus({ syncing: false });
+      void refreshPending(); // a background sync may have sent some meanwhile
       if (sent > 0) notifyDataChanged();
     }
   })().finally(() => {
     flushing = null;
   });
   return flushing;
+}
+
+/**
+ * Ask the service worker to send the outbox once the phone is online again,
+ * even when the app is in the background or closed (Background Sync; Android
+ * Chrome and other Chromium browsers — iPhone Safari does not support it, so
+ * there the outbox is sent the next time the app is open).
+ */
+function requestBackgroundSync() {
+  if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
+  void navigator.serviceWorker.ready
+    .then((reg) => (reg as ServiceWorkerRegistration & { sync?: { register: (tag: string) => Promise<void> } }).sync?.register(SYNC_TAG))
+    .catch(() => undefined);
+}
+
+/** Pick up what a background sync did while this page was away / closed. */
+async function afterBackgroundSync(sent: number) {
+  recordFailed(await failedTakeAll().catch(() => []));
+  await refreshPending().catch(() => undefined);
+  if (sent > 0) notifyDataChanged();
 }
 
 // ---- "data changed" signal for screens ---------------------------------------
@@ -669,44 +575,6 @@ function sortRows(rows: Row[], order: string | null): Row[] {
   });
 }
 
-/**
- * Confirmed attendance is final: an attendance upsert never overwrites a row
- * the server already holds as confirmed (e.g. a team leader's offline edit
- * that syncs after the admin confirmed that day). Those rows are dropped and
- * listed in the red badge. Only an explicit admin unlock (intent 'unlock')
- * may change a confirmed row. Returns null when nothing is left to send.
- * Throws on network failure.
- */
-async function dropConfirmedAttendance(e: OutboxEntry): Promise<OutboxEntry | null> {
-  if (e.table !== 'attendance' || e.method !== 'POST' || e.intent === 'unlock') return e;
-  if (e.body.kind !== 'text') return e;
-  const rows = bodyRows(e);
-  if (!rows.length) return e;
-  const list = (vals: unknown[]) => `in.(${[...new Set(vals.map((v) => `"${String(v)}"`))].join(',')})`;
-  const q = new URL(e.url);
-  q.search = '';
-  q.searchParams.set('select', 'employee_id,date,confirmed');
-  q.searchParams.set('confirmed', 'is.true');
-  q.searchParams.set('employee_id', list(rows.map((r) => r.employee_id)));
-  q.searchParams.set('date', list(rows.map((r) => r.date)));
-  const headers = { ...e.headers };
-  delete headers['content-type'];
-  delete headers['prefer'];
-  const res = await nativeFetch(q.toString(), { headers });
-  if (!res.ok) return e; // guard unavailable — let the server decide
-  const locked = new Set(
-    ((await res.json()) as Row[])
-      .filter((r) => r.confirmed === true) // double-check the server's filter
-      .map((r) => `${r.employee_id}|${r.date}`)
-  );
-  const keep = rows.filter((r) => !locked.has(`${r.employee_id}|${r.date}`));
-  if (keep.length === rows.length) return e;
-  recordSkipped(e, rows.filter((r) => locked.has(`${r.employee_id}|${r.date}`)), 'attendance already confirmed');
-  if (!keep.length) return null;
-  const wasArray = e.body.text.trimStart().startsWith('[');
-  return { ...e, ...rowsText(e, keep, wasArray) };
-}
-
 async function handleWrite(url: string, init: RequestInit, p: Parsed, method: string): Promise<Response> {
   const objectAccept = (new Headers(init.headers).get('accept') ?? '').includes('vnd.pgrst.object');
   const bodyIn = typeof init.body === 'string' ? withClientIds(p, method, init.body) : init.body;
@@ -725,7 +593,7 @@ async function handleWrite(url: string, init: RequestInit, p: Parsed, method: st
 
   if (status.pending === 0 && !networkLikelyDown()) {
     try {
-      const send = await dropConfirmedAttendance(entry);
+      const send = await dropConfirmedAttendance(entry, nativeFetch, recordFailed);
       if (!send) {
         markUp();
         notifyDataChanged(); // screen reloads and shows the locked rows
@@ -742,6 +610,7 @@ async function handleWrite(url: string, init: RequestInit, p: Parsed, method: st
   await outboxAdd(await compactUpserts(entry));
   rememberLocalPhoto(entry);
   await refreshPending();
+  requestBackgroundSync();
   if (!networkLikelyDown()) void flushOutbox();
   return syntheticWriteResponse(entry, p, objectAccept);
 }
@@ -786,6 +655,8 @@ const ready: Promise<void> =
           const all = await outboxAll();
           all.forEach(rememberLocalPhoto);
           setStatus({ pending: all.length });
+          if (all.length) requestBackgroundSync();
+          recordFailed(await failedTakeAll()); // from background syncs while closed
         } catch (e) {
           console.warn('[offline] IndexedDB unavailable', e);
         }
@@ -804,6 +675,25 @@ if (typeof window !== 'undefined') {
       void flushOutbox();
     }
   }, SYNC_INTERVAL_MS);
+  // Going to the background (home button, screen off, app switch): try to
+  // send now while the page still runs, and hand the rest to the service worker.
+  const onHide = () => {
+    if (status.pending === 0) return;
+    requestBackgroundSync();
+    if (navigator.onLine) {
+      degradedUntil = 0;
+      void flushOutbox();
+    }
+  };
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && onHide());
+  window.addEventListener('pagehide', onHide);
+  // The service worker sent the outbox in the background.
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (ev) => {
+      const d = ev.data as { type?: string; sent?: number } | null;
+      if (d?.type === SYNC_MESSAGE) void afterBackgroundSync(d.sent ?? 0);
+    });
+  }
   void ready.then(() => flushOutbox());
 }
 
