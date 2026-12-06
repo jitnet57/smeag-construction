@@ -4,7 +4,8 @@ import { api } from '../api';
 import { onDataChanged } from '../offline';
 import { useI18n } from '../i18n';
 import { parseCsv } from '../lib/csv';
-import { readXlsx } from '../lib/xlsx';
+import { readXlsx, downloadXlsx } from '../lib/xlsx';
+import type { XCell } from '../lib/xlsx';
 import { hhmmToHour } from '@brightem/shared';
 import {
   useAuth, canEditCheckin, canEditCheckout, canOverrideTimes, isTeamLeader, isAdmin, syncServerClock, manilaNow,
@@ -737,6 +738,35 @@ export default function Attendance({ period }: Props) {
       attFilter === 'ALL' ? true : attFilter === 'ABSENT' ? row.statusType === 'abs' : row.statusType !== 'abs'
     );
 
+  // ---- Excel (.xlsx) export ------------------------------------------------
+  // Exports the rows currently shown (crew / date / filter applied). The
+  // header matches the import format, so the file can be edited and imported back.
+  const handleExport = () => {
+    const header: XCell[] = ['#', 'Name', 'Position', 'Crew', 'Date', 'CHECK IN', 'CHECK OUT', 'OT IN', 'OT OUT', 'Worked (h)', 'Status'];
+    const body = shownRows.map(({ row }, n): XCell[] => [
+      n + 1,
+      row.employee.name,
+      row.employee.position ?? '',
+      row.employee.crewId ?? '',
+      selectedDate,
+      row.amIn || null,
+      row.pmOut || null,
+      row.otIn || null,
+      row.otOut || null,
+      Number(row.workedHours.toFixed(1)),
+      row.status + (isLocked(row) ? ' (confirmed)' : ''),
+    ]);
+    const crewTag = selectedCrew === 'ALL' ? 'all' : selectedCrew;
+    downloadXlsx(`attendance_${crewTag}_${selectedDate}.xlsx`, [
+      {
+        name: selectedDate,
+        rows: [header, ...body],
+        colWidths: [5, 30, 12, 12, 12, 10, 10, 9, 9, 10, 16],
+        freeze: { rows: 1, cols: 2 },
+      },
+    ]);
+  };
+
   return (
     <div className="w-full">
       {/* Toolbar */}
@@ -807,6 +837,9 @@ export default function Attendance({ period }: Props) {
             🔓 {t('att.unlock')}
           </button>
         )}
+        <button className="btn gray disabled:opacity-50" onClick={handleExport} disabled={shownRows.length === 0}>
+          {t('att.excelExport')}
+        </button>
         <button className="btn gray disabled:opacity-50" onClick={handleImportClick} disabled={allLocked || !override}
           title={!override ? t('att.timeInputsLocked') : undefined}>
           {t('att.excelImport')}

@@ -4,6 +4,7 @@ import { api } from '../api';
 import { onDataChanged } from '../offline';
 import { useI18n } from '../i18n';
 import { downloadCsv } from '../lib/csv';
+import PayrollDetailModal from '../components/PayrollDetailModal';
 
 interface Props {
   period: PayPeriod | null;
@@ -21,6 +22,8 @@ export default function Payroll({ period }: Props) {
   // In-progress text for the inline-editable standing fields (canteen debt /
   // adjustment / adjustment deduction), keyed by `${employeeId}:${field}`.
   const [draft, setDraft] = useState<Record<string, string>>({});
+  // Row clicked → detail modal
+  const [detail, setDetail] = useState<PayslipResult | null>(null);
 
   useEffect(() => {
     api.getEmployees().then(setEmployees);
@@ -311,7 +314,11 @@ export default function Payroll({ period }: Props) {
             const emp = empMap.get(slip.employeeId);
             const deductions = Math.max(0, slip.grossPay - slip.netPay);
             return (
-              <div key={slip.employeeId} className="bg-white border border-line rounded-xl p-3 shadow-sm">
+              <div
+                key={slip.employeeId}
+                className="bg-white border border-line rounded-xl p-3 shadow-sm cursor-pointer active:bg-slate-50"
+                onClick={() => setDetail(slip)}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-bold text-sm text-dark truncate">
@@ -364,7 +371,15 @@ export default function Payroll({ period }: Props) {
             </thead>
             <tbody>
               {displayData.map((slip, idx) => (
-                <tr key={slip.employeeId}>
+                <tr
+                  key={slip.employeeId}
+                  className="cursor-pointer hover:bg-slate-50"
+                  onClick={(e) => {
+                    // Typing in the inline deduction inputs must not open the modal
+                    if ((e.target as HTMLElement).closest('input')) return;
+                    setDetail(slip);
+                  }}
+                >
                   <td>{idx + 1}</td>
                   <td className="freeze-col">{empMap.get(slip.employeeId)?.name ?? slip.employeeId}</td>
                   <td>{empMap.get(slip.employeeId)?.position ?? 'SKILLED'}</td>
@@ -495,6 +510,15 @@ export default function Payroll({ period }: Props) {
           {t('pay.note')}
         </div>
       </div>
+
+      {detail && (
+        <PayrollDetailModal
+          slip={payslips.find((p) => p.employeeId === detail.employeeId) ?? detail}
+          employee={empMap.get(detail.employeeId)}
+          period={period}
+          onClose={() => setDetail(null)}
+        />
+      )}
     </div>
   );
 }
