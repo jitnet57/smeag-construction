@@ -459,8 +459,22 @@ function byEmployee<T extends { employeeId: string }>(rows: T[], ids: Set<string
   return ids ? rows.filter((r) => ids.has(r.employeeId)) : rows;
 }
 
-export const api: typeof baseApi = {
+// Attendance screen only: every crew, whoever is logged in. Team leaders may
+// check in workers of other crews (the database allows it, see
+// 20261214_attendance_all_crews.sql); other screens stay crew-scoped.
+interface AttendanceAllCrews {
+  getAttendanceRoster(): Promise<Employee[]>;
+  getAttendanceAllCrews(period: string): Promise<AttendanceRecord[]>;
+}
+
+export const api: typeof baseApi & AttendanceAllCrews = {
   ...baseApi,
+  async getAttendanceRoster() {
+    return USE_SUPABASE ? supabaseApi.getAttendanceRoster() : baseApi.getEmployees();
+  },
+  async getAttendanceAllCrews(period: string) {
+    return baseApi.getAttendance(period);
+  },
   async getEmployees() {
     const emps = await baseApi.getEmployees();
     return crewScope ? emps.filter(inScope) : emps;
@@ -496,6 +510,6 @@ export const api: typeof baseApi = {
     const others = (await baseApi.getAssignments(date)).filter((a) => !ids.has(a.employeeId));
     return baseApi.saveAssignments(date, [...others, ...own]);
   },
-} as typeof baseApi;
+} as typeof baseApi & AttendanceAllCrews;
 
 export { USE_MOCK };

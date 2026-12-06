@@ -150,9 +150,10 @@ interface AttendanceRow {
 export default function Attendance({ period }: Props) {
   const { t } = useI18n();
   const { session } = useAuth();
-  // Team leaders only see and edit their own crew.
-  const lockedCrew = isTeamLeader(session) ? session!.crewId : null;
-  const [selectedCrew, setSelectedCrew] = useState(lockedCrew ?? 'ANTHONY');
+  // Every account may pick any crew here (team leaders can check in workers of
+  // other crews); a team leader starts on their own crew.
+  const ownCrew = isTeamLeader(session) ? session!.crewId : null;
+  const [selectedCrew, setSelectedCrew] = useState(ownCrew ?? 'ANTHONY');
   // Show everyone, only those who attended, or only the absent.
   const [attFilter, setAttFilter] = useState<'ALL' | 'ATTENDED' | 'ABSENT'>('ALL');
   const [selectedDate, setSelectedDate] = useState(() => manilaNow().date);
@@ -166,17 +167,20 @@ export default function Attendance({ period }: Props) {
   const [crews, setCrews] = useState<{ id: string; count: number }[]>([]);
 
   useEffect(() => {
-    // Load all employees once and derive crew list with head counts
-    api.getEmployees().then((data) => {
+    // Load every crew's workers once and derive crew list with head counts
+    api.getAttendanceRoster().then((data) => {
       setAllEmployees(data);
       const counts = new Map<string, number>();
       data.forEach((e) => counts.set(e.crewId, (counts.get(e.crewId) ?? 0) + 1));
       const crewList = Array.from(counts.entries())
         .map(([id, count]) => ({ id, count }))
         .sort((a, b) => b.count - a.count);
-      setCrews(lockedCrew ? crewList.filter((c) => c.id === lockedCrew) : crewList);
+      // A team leader's own crew comes first in the list.
+      setCrews(ownCrew
+        ? [...crewList.filter((c) => c.id === ownCrew), ...crewList.filter((c) => c.id !== ownCrew)]
+        : crewList);
       // If the current selection isn't present, default to the largest crew
-      if (!lockedCrew && crewList.length && !counts.has(selectedCrew)) {
+      if (crewList.length && !counts.has(selectedCrew)) {
         setSelectedCrew(crewList[0].id);
       }
     });
@@ -208,7 +212,7 @@ export default function Attendance({ period }: Props) {
   useEffect(() => {
     // Load attendance records
     if (period) {
-      api.getAttendance(period.id).then((records) => {
+      api.getAttendanceAllCrews(period.id).then((records) => {
         const newRows = employees.map((emp) => {
           const rec = records.find(
             (r) => r.employeeId === emp.id && r.date === selectedDate
@@ -276,6 +280,11 @@ export default function Attendance({ period }: Props) {
       {label}
     </button>
   );
+  // Crew name next to the position when the list mixes crews.
+  const crewTag = (emp: Employee) =>
+    selectedCrew === 'ALL' || (ownCrew && emp.crewId !== ownCrew) ? (
+      <span className="ml-1 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">{emp.crewId}</span>
+    ) : null;
   useEffect(() => {
     let alive = true;
     getDevicePhotos(selectedDate)
@@ -776,14 +785,12 @@ export default function Attendance({ period }: Props) {
           onChange={(e) => setSelectedCrew(e.target.value)}
           className="border border-line rounded-lg px-3 py-2 text-sm bg-white"
         >
-          {!lockedCrew && (
-            <option value="ALL">
-              {t('att.allCrews')} ({allEmployees.length}{t('att.people')})
-            </option>
-          )}
+          <option value="ALL">
+            {t('att.allCrews')} ({allEmployees.length}{t('att.people')})
+          </option>
           {crews.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.id} ({c.count}{t('att.people')})
+              {c.id === ownCrew ? '★ ' : ''}{c.id} ({c.count}{t('att.people')})
             </option>
           ))}
         </select>
@@ -894,7 +901,7 @@ export default function Attendance({ period }: Props) {
                   <div className="font-bold text-sm text-dark truncate">
                     {n + 1}. {nameButton(row.employee, row.employee.name)}
                   </div>
-                  <div className="text-xs text-muted truncate">{row.employee.position}</div>
+                  <div className="text-xs text-muted truncate">{row.employee.position}{crewTag(row.employee)}</div>
                 </div>
                 <span className={`pill ${row.statusType} flex-shrink-0`}>
                   {isLocked(row) && '🔒 '}{row.status} · {row.workedHours.toFixed(1)}h
@@ -947,7 +954,7 @@ export default function Attendance({ period }: Props) {
                 <tr key={row.employee.id}>
                   <td>{n + 1}</td>
                   <td className="freeze-col">{nameButton(row.employee, row.employee.name)}</td>
-                  <td>{row.employee.position}</td>
+                  <td>{row.employee.position}{crewTag(row.employee)}</td>
                   <td className="text-center">
                     {timeInput(row, idx, 'amIn', 'in')}
                   </td>
@@ -992,6 +999,7 @@ export default function Attendance({ period }: Props) {
         <EmployeeHistoryModal
           employee={history}
           period={period}
+          allCrews
           canPick={(d) => periodDates.includes(d)}
           onPickDate={(d) => {
             setSelectedDate(d);

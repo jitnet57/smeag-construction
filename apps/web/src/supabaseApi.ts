@@ -363,6 +363,25 @@ export const supabaseApi = {
     return (data ?? []).map(toEmployee);
   },
 
+  /**
+   * Every crew's workers for the Attendance screen (id, name, crew, position;
+   * no pay data), so team leaders can check in other crews too
+   * (20261214_attendance_all_crews.sql).
+   */
+  async getAttendanceRoster(): Promise<Employee[]> {
+    const { data, error } = await sb().rpc('app_attendance_roster');
+    if (error) throw error;
+    return ((data ?? []) as any[]).map((r) => ({
+      id: r.id,
+      name: r.name,
+      nickname: r.nickname ?? '',
+      crewId: r.crew_id,
+      position: r.position,
+      ratePerDay: 0,
+      active: !!r.active,
+    }));
+  },
+
   async getCrews(): Promise<Crew[]> {
     const { data, error } = await sb()
       .from('crews')

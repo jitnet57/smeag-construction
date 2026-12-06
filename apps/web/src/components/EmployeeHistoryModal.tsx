@@ -36,13 +36,15 @@ function span(a: number | null | undefined, b: number | null | undefined): strin
 interface Props {
   employee: Employee;
   period: PayPeriod;
+  /** Read every crew's attendance (Attendance page: team leaders can open other crews). */
+  allCrews?: boolean;
   /** Dates the Attendance page can open (its current pay period). */
   canPick: (date: string) => boolean;
   onPickDate: (date: string) => void;
   onClose: () => void;
 }
 
-export default function EmployeeHistoryModal({ employee, period, canPick, onPickDate, onClose }: Props) {
+export default function EmployeeHistoryModal({ employee, period, allCrews, canPick, onPickDate, onClose }: Props) {
   const { t } = useI18n();
   const [periods, setPeriods] = useState<PayPeriod[]>([period]);
   const [periodId, setPeriodId] = useState(period.id);
@@ -58,14 +60,13 @@ export default function EmployeeHistoryModal({ employee, period, canPick, onPick
   useEffect(() => {
     let alive = true;
     setRecords(null);
-    api
-      .getAttendance(periodId)
+    (allCrews ? api.getAttendanceAllCrews(periodId) : api.getAttendance(periodId))
       .then((list) => alive && setRecords(list.filter((r) => r.employeeId === employee.id)))
       .catch(() => alive && setRecords([]));
     return () => {
       alive = false;
     };
-  }, [periodId, employee.id]);
+  }, [periodId, employee.id, allCrews]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
