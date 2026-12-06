@@ -156,6 +156,7 @@ export default function Attendance({ period }: Props) {
   const [selectedCrew, setSelectedCrew] = useState(ownCrew ?? 'ANTHONY');
   // Show everyone, only those who attended, or only the absent.
   const [attFilter, setAttFilter] = useState<'ALL' | 'ATTENDED' | 'ABSENT'>('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
   const [selectedDate, setSelectedDate] = useState(() => manilaNow().date);
   const [rows, setRows] = useState<AttendanceRow[]>([]);
   const [reloadKey, setReloadKey] = useState(0); // bump to refetch after save
@@ -750,7 +751,13 @@ export default function Attendance({ period }: Props) {
     .map((row, idx) => ({ row, idx }))
     .filter(({ row }) =>
       attFilter === 'ALL' ? true : attFilter === 'ABSENT' ? row.statusType === 'abs' : row.statusType !== 'abs'
-    );
+    )
+    .filter(({ row }) => {
+      const q = searchTerm.trim().toLowerCase();
+      if (!q) return true;
+      const e = row.employee;
+      return [e.name, e.position, e.crewId].some((v) => (v ?? '').toLowerCase().includes(q));
+    });
 
   // ---- Excel (.xlsx) export ------------------------------------------------
   // Exports the rows currently shown (crew / date / filter applied). The
@@ -832,6 +839,26 @@ export default function Attendance({ period }: Props) {
             {t('att.filterAbsent')} ({absentCount}{t('att.people')})
           </option>
         </select>
+
+        <div className="relative">
+          <input
+            type="text"
+            placeholder={t('att.searchPlaceholder')}
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="border border-line rounded-lg pl-3 pr-8 py-2 text-sm bg-white w-48"
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted text-sm"
+              aria-label="clear"
+            >
+              ✕
+            </button>
+          )}
+        </div>
 
         <div className="flex-1" />
 
