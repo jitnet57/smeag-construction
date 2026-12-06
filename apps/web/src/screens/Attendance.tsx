@@ -574,6 +574,11 @@ export default function Attendance({ period }: Props) {
     </div>
   );
 
+  // Lunch times are recorded by the camera buttons only (read-only here).
+  const lunchCell = (h: number | null, cls = '') => (
+    <div className={`min-h-[26px] rounded-[5px] border border-amber-200 bg-amber-50 p-1 text-center text-xs text-amber-800 ${cls}`}>{h != null ? hourClock(h) : ''}</div>
+  );
+
   const photoStrip = (row: AttendanceRow) => {
     const mine = photos.filter((p) => p.employeeId === row.employee.id);
     const brk = row.breakIn != null && (
@@ -751,7 +756,7 @@ export default function Attendance({ period }: Props) {
   // Exports the rows currently shown (crew / date / filter applied). The
   // header matches the import format, so the file can be edited and imported back.
   const handleExport = () => {
-    const header: XCell[] = ['#', 'Name', 'Position', 'Crew', 'Date', 'CHECK IN', 'CHECK OUT', 'OT IN', 'OT OUT', 'Worked (h)', 'Status'];
+    const header: XCell[] = ['#', 'Name', 'Position', 'Crew', 'Date', 'CHECK IN', 'LUNCH IN', 'LUNCH OUT', 'CHECK OUT', 'OT IN', 'OT OUT', 'Worked (h)', 'Status'];
     const body = shownRows.map(({ row }, n): XCell[] => [
       n + 1,
       row.employee.name,
@@ -759,6 +764,8 @@ export default function Attendance({ period }: Props) {
       row.employee.crewId ?? '',
       selectedDate,
       row.amIn || null,
+      row.breakIn != null ? hourClock(row.breakIn) : null,
+      row.breakOut != null ? hourClock(row.breakOut) : null,
       row.pmOut || null,
       row.otIn || null,
       row.otOut || null,
@@ -770,7 +777,7 @@ export default function Attendance({ period }: Props) {
       {
         name: selectedDate,
         rows: [header, ...body],
-        colWidths: [5, 30, 12, 12, 12, 10, 10, 9, 9, 10, 16],
+        colWidths: [5, 30, 12, 12, 12, 10, 10, 10, 10, 9, 9, 10, 16],
         freeze: { rows: 1, cols: 2 },
       },
     ]);
@@ -913,6 +920,14 @@ export default function Attendance({ period }: Props) {
                   <span className="block text-[9px] text-muted mb-0.5">CHECK IN</span>
                   {timeInput(row, idx, 'amIn', 'in w-full')}
                 </label>
+                <div className="block">
+                  <span className="block text-[9px] text-muted mb-0.5">LUNCH IN</span>
+                  {lunchCell(row.breakIn, 'w-full')}
+                </div>
+                <div className="block">
+                  <span className="block text-[9px] text-muted mb-0.5">LUNCH OUT</span>
+                  {lunchCell(row.breakOut, 'w-full')}
+                </div>
                 <label className="block">
                   <span className="block text-[9px] text-muted mb-0.5">CHECK OUT</span>
                   {timeInput(row, idx, 'pmOut', 'in w-full')}
@@ -941,6 +956,8 @@ export default function Attendance({ period }: Props) {
                 <th className="freeze-col">{t('att.thName')}</th>
                 <th>{t('att.thPosition')}</th>
                 <th className="text-center">CHECK IN</th>
+                <th className="text-center">LUNCH IN</th>
+                <th className="text-center">LUNCH OUT</th>
                 <th className="text-center">CHECK OUT</th>
                 <th className="text-center">OT IN</th>
                 <th className="text-center">OT OUT</th>
@@ -958,6 +975,8 @@ export default function Attendance({ period }: Props) {
                   <td className="text-center">
                     {timeInput(row, idx, 'amIn', 'in')}
                   </td>
+                  <td className="text-center">{lunchCell(row.breakIn, 'inline-block w-[52px]')}</td>
+                  <td className="text-center">{lunchCell(row.breakOut, 'inline-block w-[52px]')}</td>
                   <td className="text-center">
                     {timeInput(row, idx, 'pmOut', 'in')}
                   </td>
