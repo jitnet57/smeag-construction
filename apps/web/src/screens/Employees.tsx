@@ -38,7 +38,7 @@ const EMPTY_WORKER: NewWorker = {
   nickname: '',
   crewId: '',
   position: 'SKILLED',
-  ratePerDay: '540',
+  ratePerDay: '582',
   incentive: '',
   age: '',
   idNo: '',
@@ -606,7 +606,6 @@ export default function Employees(): JSX.Element {
                 <div className="min-w-0 flex-1">
                   <div className="font-bold text-sm text-dark truncate">
                     {emp.name}
-                    {emp.nickname ? <span className="text-muted font-normal"> ({emp.nickname})</span> : null}
                   </div>
                   <div className="text-xs text-muted truncate">
                     {emp.position} · <span className="crewtag">{emp.crewId}</span> · ₱{emp.ratePerDay}/일

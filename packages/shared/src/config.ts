@@ -240,7 +240,6 @@ const bf = (key: string, en: string, ko: string): EmployeeFieldDef => ({
 export const DEFAULT_EMPLOYEE_FIELDS: EmployeeFieldDef[] = [
   bf("photo", "Photo", "사진"),
   bf("name", "Name", "성명"),
-  bf("nickname", "Nickname", "닉네임"),
   bf("age", "Age", "나이"),
   bf("idNo", "ID", "아이디"),
   bf("position", "Position", "직급"),
