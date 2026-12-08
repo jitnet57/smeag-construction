@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { PayPeriod, Employee, PayslipResult } from '@brightem/shared';
 import { api } from '../api';
@@ -130,11 +130,25 @@ function SlipCard({
 export default function Payslip({ period }: Props) {
   const { t } = useI18n();
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
-  const [payslip, setPayslip] = useState<PayslipResult | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // Payslips fetched for the current period, keyed by employee id.
+  const [slips, setSlips] = useState<Record<string, PayslipResult>>({});
   const [selectedCrew, setSelectedCrew] = useState(ALL_CREWS);
   const [printSlips, setPrintSlips] = useState<PrintItem[] | null>(null);
   const [batchLoading, setBatchLoading] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const pickerRef = useRef<HTMLDivElement>(null);
+
+  // Close the picker when clicking outside it.
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const onDown = (ev: MouseEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(ev.target as Node)) setPickerOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [pickerOpen]);
 
   // Once the print sheets are rendered, open the print dialog; clean up afterwards.
   useEffect(() => {
@@ -156,9 +170,7 @@ export default function Payslip({ period }: Props) {
   useEffect(() => {
     api.getEmployees().then((data) => {
       setEmployees(data);
-      if (data.length > 0) {
-        setSelectedEmployee(data[1]); // Default to second employee
-      }
+      if (data.length > 0) setSelectedIds([data[0].id]);
     });
   }, []);
 
@@ -175,56 +187,74 @@ export default function Payslip({ period }: Props) {
       ? employees
       : employees.filter((e) => e.crewId === selectedCrew);
 
-  // Keep the selected worker consistent with the crew filter.
+  const q = search.trim().toLowerCase();
+  const pickerEmployees = q
+    ? visibleEmployees.filter(
+        (e) => e.name.toLowerCase().includes(q) || (e.idNo ?? '').toLowerCase().includes(q)
+      )
+    : visibleEmployees;
+
+  const selectedSet = new Set(selectedIds);
+  // Selected workers, in the same order as the employee list.
+  const selectedEmployees = employees.filter((e) => selectedSet.has(e.id));
+
+  const toggle = (id: string) =>
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const selectAllShown = () =>
+    setSelectedIds((prev) => Array.from(new Set([...prev, ...pickerEmployees.map((e) => e.id)])));
+  const clearShown = () => {
+    const shown = new Set(pickerEmployees.map((e) => e.id));
+    setSelectedIds((prev) => prev.filter((id) => !shown.has(id)));
+  };
+
+  // Changing the crew filter keeps only workers of that crew selected.
   useEffect(() => {
     if (selectedCrew === ALL_CREWS) return;
-    if (selectedEmployee && selectedEmployee.crewId !== selectedCrew) {
-      const first = employees.find((e) => e.crewId === selectedCrew);
-      if (first) setSelectedEmployee(first);
-    }
-  }, [selectedCrew, selectedEmployee, employees]);
+    setSelectedIds((prev) =>
+      prev.filter((id) => employees.find((e) => e.id === id)?.crewId === selectedCrew)
+    );
+  }, [selectedCrew, employees]);
 
+  // Payslips are per period: reset the cache when the period changes.
+  const requestedRef = useRef<Set<string>>(new Set());
+  const periodIdRef = useRef(period?.id);
+  periodIdRef.current = period?.id;
   useEffect(() => {
-    if (selectedEmployee && period) {
-      api.getPayslip(selectedEmployee.id, period.id).then((data) => {
-        setPayslip(data);
+    setSlips({});
+    requestedRef.current = new Set();
+  }, [period?.id]);
+
+  // Fetch payslips for selected workers not loaded yet.
+  useEffect(() => {
+    if (!period) return;
+    const missing = selectedIds.filter((id) => !requestedRef.current.has(id));
+    if (!missing.length) return;
+    missing.forEach((id) => requestedRef.current.add(id));
+    const periodId = period.id;
+    Promise.all(
+      missing.map((id) =>
+        api
+          .getPayslip(id, periodId)
+          .then((s) => [id, s] as const)
+          .catch(() => null)
+      )
+    ).then((res) => {
+      if (periodIdRef.current !== periodId) return; // period changed meanwhile
+      const add: Record<string, PayslipResult> = {};
+      res.forEach((r) => {
+        if (r) add[r[0]] = r[1];
       });
-    }
-  }, [selectedEmployee, period]);
+      if (Object.keys(add).length) setSlips((prev) => ({ ...prev, ...add }));
+    });
+  }, [selectedIds, period]);
 
-  const emp = selectedEmployee || {
-    id: 'abadilla-jeffrey',
-    name: 'ABADILLA, JEFFREY',
-    nickname: 'JEFFREY',
-    crewId: 'JUNIE',
-    position: 'SKILLED',
-    ratePerDay: 540,
-    active: true,
-  } as Employee;
+  const loadedSelected: PrintItem[] = selectedEmployees
+    .filter((e) => slips[e.id])
+    .map((e) => ({ emp: e, slip: slips[e.id] }));
 
-  const slip = payslip || {
-    employeeId: emp.id,
-    periodId: period?.id ?? '',
-    earnings: [
-      { key: 'basic', label: 'Basic (6 days)', qty: 6, rate: 540, amount: 3240 },
-      { key: 'ot', label: 'OT (2h)', qty: 2, rate: 67.5, amount: 135 },
-      { key: 'night', label: 'Night Differential', amount: 27 },
-      { key: 'incentive', label: 'Incentive', amount: 0 },
-    ],
-    grossPay: 3402,
-    deductions: [
-      { key: 'sss', label: 'SSS', amount: 67 },
-      { key: 'philhealth', label: 'PhilHealth', amount: 45 },
-      { key: 'pagibig', label: 'Pag-IBIG', amount: 18 },
-      { key: 'canteen', label: 'Canteen', amount: 0 },
-    ],
-    totalDeductions: 130,
-    netPay: 3272,
-    workedDays: 6,
-    absentDays: 0,
-  } as PayslipResult;
-
-  const printOne = () => setPrintSlips([{ emp, slip }]);
+  const printSelected = () => {
+    if (loadedSelected.length) setPrintSlips(loadedSelected);
+  };
 
   const printBatch = async () => {
     if (!period || batchLoading) return;
@@ -258,32 +288,89 @@ export default function Payslip({ period }: Props) {
           ))}
         </select>
 
-        <select
-          value={selectedEmployee?.id ?? ''}
-          onChange={(e) => {
-            const emp = employees.find((x) => x.id === e.target.value);
-            if (emp) setSelectedEmployee(emp);
-          }}
-          className="border border-line rounded-lg px-3 py-2 text-sm bg-white"
-        >
-          {visibleEmployees.map((e) => (
-            <option key={e.id} value={e.id}>
-              {t('slip.worker')} {e.name}
-            </option>
-          ))}
-        </select>
+        {/* Worker multi-select */}
+        <div className="relative" ref={pickerRef}>
+          <button
+            type="button"
+            onClick={() => setPickerOpen((o) => !o)}
+            className="border border-line rounded-lg px-3 py-2 text-sm bg-white min-w-[220px] text-left flex items-center justify-between gap-2"
+          >
+            <span className="truncate">
+              {selectedIds.length === 0
+                ? t('slip.selectWorkers')
+                : selectedIds.length === 1
+                  ? `${t('slip.worker')} ${selectedEmployees[0]?.name ?? ''}`
+                  : `${selectedIds.length} ${t('slip.selectedCount')}`}
+            </span>
+            <span aria-hidden>▾</span>
+          </button>
+          {pickerOpen && (
+            <div className="absolute z-30 mt-1 w-[320px] max-w-[90vw] bg-white border border-line rounded-lg shadow-lg">
+              <div className="p-2 border-b border-line">
+                <input
+                  autoFocus
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t('slip.search')}
+                  className="w-full border border-line rounded-md px-2 py-1.5 text-sm"
+                />
+                <div className="flex gap-2 mt-2 text-xs">
+                  <button type="button" className="btn gray" onClick={selectAllShown}>
+                    {t('slip.selectAll')} ({pickerEmployees.length})
+                  </button>
+                  <button type="button" className="btn gray" onClick={clearShown}>
+                    {t('slip.clear')}
+                  </button>
+                </div>
+              </div>
+              <ul className="max-h-[360px] overflow-y-auto py-1">
+                {pickerEmployees.map((e) => (
+                  <li key={e.id}>
+                    <label className="flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer hover:bg-gray-100">
+                      <input
+                        type="checkbox"
+                        checked={selectedSet.has(e.id)}
+                        onChange={() => toggle(e.id)}
+                      />
+                      <span className="flex-1 truncate">{e.name}</span>
+                      <span className="text-xs" style={{ color: 'var(--muted)' }}>
+                        {e.crewId}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
 
         <div className="flex-1" />
 
         <button className="btn gray" onClick={printBatch} disabled={batchLoading || !period}>
           {batchLoading ? '…' : `${t('slip.batchPdf')} (${visibleEmployees.length})`}
         </button>
-        <button className="btn" onClick={printOne}>{t('slip.printPdf')}</button>
+        <button className="btn" onClick={printSelected} disabled={!loadedSelected.length}>
+          {selectedIds.length > 1
+            ? `${t('slip.printSelected')} (${loadedSelected.length})`
+            : t('slip.printPdf')}
+        </button>
       </div>
 
-      {/* Payslip Card (screen) */}
-      <SlipCard emp={emp} slip={slip} period={period} />
-
+      {/* Payslip cards (screen) — one per selected worker */}
+      {selectedEmployees.length === 0 ? (
+        <div className="text-sm py-10 text-center" style={{ color: 'var(--muted)' }}>
+          {t('slip.noneSelected')}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {loadedSelected.map(({ emp, slip }) => (
+            <SlipCard key={emp.id} emp={emp} slip={slip} period={period} />
+          ))}
+          {loadedSelected.length < selectedEmployees.length && (
+            <div className="text-sm text-center" style={{ color: 'var(--muted)' }}>…</div>
+          )}
+        </div>
+      )}
       {/* Print-only sheets: 4 payslips per page (2×2) */}
       {printSlips &&
         createPortal(
