@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import type { PayPeriod, Employee, PayslipResult } from '@brightem/shared';
 import { api } from '../api';
 import { useI18n } from '../i18n';
@@ -10,12 +11,147 @@ interface Props {
 
 const ALL_CREWS = '__ALL__';
 
+interface PrintItem {
+  emp: Employee;
+  slip: PayslipResult;
+}
+
+function chunk<T>(arr: T[], n: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
+  return out;
+}
+
+const peso = (n: number) => `₱ ${n.toLocaleString()}`;
+
+function SlipCard({
+  emp,
+  slip,
+  period,
+  compact,
+}: {
+  emp: Employee;
+  slip: PayslipResult;
+  period: PayPeriod | null;
+  compact?: boolean;
+}) {
+  const { t } = useI18n();
+  const workerNo = emp.idNo?.trim() || '—';
+  const rows = Math.max(slip.earnings.length, slip.deductions.length);
+  return (
+    <div className={compact ? 'slip slip-compact' : 'slip'}>
+      <div className="slip-header">
+        <div className="slip-header-top">
+          <b>BRIGHTEM REALTY CORP.</b>
+          <span className="slip-no">
+            {t('slip.workerNo')} <b>{workerNo}</b>
+          </span>
+        </div>
+        <div>Datag, Maribago, Lapu-Lapu City, Cebu · PAYSLIP</div>
+      </div>
+      <div className="slip-body">
+        <div className="grid2">
+          <div>
+            <span>{t('slip.name')}</span>
+            <b>
+              {emp.name} <span className="slip-no-inline">#{workerNo}</span>
+            </b>
+          </div>
+          <div>
+            <span>{t('slip.position')}</span>
+            <b>{emp.position}</b>
+          </div>
+          <div>
+            <span>{t('slip.crew')}</span>
+            <b>{emp.crewId}</b>
+          </div>
+          <div>
+            <span>{t('slip.dailyRate')}</span>
+            <b>₱ {emp.ratePerDay}</b>
+          </div>
+          <div>
+            <span>{t('slip.payPeriod')}</span>
+            <b>
+              {period?.startDate.slice(5)} ~ {period?.endDate.slice(5)}
+            </b>
+          </div>
+          <div>
+            <span>{t('slip.payDate')}</span>
+            <b>{period?.payDate}</b>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="text-sm">
+            <thead>
+              <tr>
+                <th>{t('slip.earnings')}</th>
+                <th className="text-right">{t('slip.amount')}</th>
+                <th>{t('slip.deductions')}</th>
+                <th className="text-right">{t('slip.amount')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: rows }, (_, i) => {
+                const e = slip.earnings[i];
+                const d = slip.deductions[i];
+                return (
+                  <tr key={i}>
+                    <td>{e?.label}</td>
+                    <td className="text-right">{e ? peso(e.amount) : ''}</td>
+                    <td>{d?.label}</td>
+                    <td className="text-right">{d ? peso(d.amount) : ''}</td>
+                  </tr>
+                );
+              })}
+              <tr>
+                <td style={{ color: 'var(--muted)' }}>{t('slip.gross')}</td>
+                <td className="text-right">
+                  <b>{peso(slip.grossPay)}</b>
+                </td>
+                <td style={{ color: 'var(--muted)' }}>{t('slip.totalDeduct')}</td>
+                <td className="text-right">
+                  <b>{peso(slip.totalDeductions)}</b>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div className="net">
+          <span>{t('slip.netPay')}</span>
+          <b>{peso(slip.netPay)}</b>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Payslip({ period }: Props) {
   const { t } = useI18n();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [payslip, setPayslip] = useState<PayslipResult | null>(null);
   const [selectedCrew, setSelectedCrew] = useState(ALL_CREWS);
+  const [printSlips, setPrintSlips] = useState<PrintItem[] | null>(null);
+  const [batchLoading, setBatchLoading] = useState(false);
+
+  // Once the print sheets are rendered, open the print dialog; clean up afterwards.
+  useEffect(() => {
+    if (!printSlips) return;
+    document.body.classList.add('slips-mode');
+    const done = () => {
+      document.body.classList.remove('slips-mode');
+      setPrintSlips(null);
+    };
+    window.addEventListener('afterprint', done, { once: true });
+    const id = window.setTimeout(() => window.print(), 50);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener('afterprint', done);
+      document.body.classList.remove('slips-mode');
+    };
+  }, [printSlips]);
 
   useEffect(() => {
     api.getEmployees().then((data) => {
@@ -88,6 +224,23 @@ export default function Payslip({ period }: Props) {
     absentDays: 0,
   } as PayslipResult;
 
+  const printOne = () => setPrintSlips([{ emp, slip }]);
+
+  const printBatch = async () => {
+    if (!period || batchLoading) return;
+    setBatchLoading(true);
+    try {
+      const rows = await api.getPayroll(period.id);
+      const byId = new Map(rows.map((r) => [r.employeeId, r]));
+      const items = visibleEmployees
+        .filter((e) => byId.has(e.id))
+        .map((e) => ({ emp: e, slip: byId.get(e.id)! }));
+      if (items.length) setPrintSlips(items);
+    } finally {
+      setBatchLoading(false);
+    }
+  };
+
   return (
     <div className="w-full">
       {/* Toolbar */}
@@ -122,102 +275,29 @@ export default function Payslip({ period }: Props) {
 
         <div className="flex-1" />
 
-        <button className="btn gray" onClick={() => window.print()}>{t('slip.batchPdf')}</button>
-        <button className="btn" onClick={() => window.print()}>{t('slip.printPdf')}</button>
+        <button className="btn gray" onClick={printBatch} disabled={batchLoading || !period}>
+          {batchLoading ? '…' : `${t('slip.batchPdf')} (${visibleEmployees.length})`}
+        </button>
+        <button className="btn" onClick={printOne}>{t('slip.printPdf')}</button>
       </div>
 
-      {/* Payslip Card */}
-      <div className="slip">
-        <div className="slip-header">
-          <b>BRIGHTEM REALTY CORP.</b>
-          <div>Datag, Maribago, Lapu-Lapu City, Cebu · PAYSLIP</div>
-        </div>
-        <div className="slip-body">
-          <div className="grid2">
-            <div>
-              <span>{t('slip.name')}</span>
-              <b>{emp.name}</b>
-            </div>
-            <div>
-              <span>{t('slip.position')}</span>
-              <b>{emp.position}</b>
-            </div>
-            <div>
-              <span>{t('slip.crew')}</span>
-              <b>{emp.crewId}</b>
-            </div>
-            <div>
-              <span>{t('slip.dailyRate')}</span>
-              <b>₱ {emp.ratePerDay}</b>
-            </div>
-            <div>
-              <span>{t('slip.payPeriod')}</span>
-              <b>
-                {period?.startDate.slice(5)} ~ {period?.endDate.slice(5)}
-              </b>
-            </div>
-            <div>
-              <span>{t('slip.payDate')}</span>
-              <b>{period?.payDate}</b>
-            </div>
-          </div>
+      {/* Payslip Card (screen) */}
+      <SlipCard emp={emp} slip={slip} period={period} />
 
-          <div className="overflow-x-auto">
-          <table className="text-sm">
-            <thead>
-              <tr>
-                <th>{t('slip.earnings')}</th>
-                <th className="text-right">{t('slip.amount')}</th>
-                <th>{t('slip.deductions')}</th>
-                <th className="text-right">{t('slip.amount')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {slip.earnings.map((e, idx) => (
-                <tr key={e.key}>
-                  <td>{e.label}</td>
-                  <td className="text-right">₱ {e.amount.toLocaleString()}</td>
-                  {idx < slip.deductions.length ? (
-                    <>
-                      <td>{slip.deductions[idx].label}</td>
-                      <td className="text-right">₱ {slip.deductions[idx].amount.toLocaleString()}</td>
-                    </>
-                  ) : (
-                    <>
-                      <td></td>
-                      <td></td>
-                    </>
-                  )}
-                </tr>
-              ))}
-              {slip.deductions.length > slip.earnings.length &&
-                slip.deductions.slice(slip.earnings.length).map((d) => (
-                  <tr key={d.key}>
-                    <td colSpan={2}></td>
-                    <td>{d.label}</td>
-                    <td className="text-right">₱ {d.amount.toLocaleString()}</td>
-                  </tr>
+      {/* Print-only sheets: 4 payslips per page (2×2) */}
+      {printSlips &&
+        createPortal(
+          <div className="slip-print">
+            {chunk(printSlips, 4).map((page, pi) => (
+              <div className="slip-page" key={pi}>
+                {page.map(({ emp: e, slip: s }) => (
+                  <SlipCard key={e.id} emp={e} slip={s} period={period} compact />
                 ))}
-              <tr>
-                <td style={{ color: 'var(--muted)' }}>{t('slip.gross')}</td>
-                <td className="text-right">
-                  <b>₱ {slip.grossPay.toLocaleString()}</b>
-                </td>
-                <td style={{ color: 'var(--muted)' }}>{t('slip.totalDeduct')}</td>
-                <td className="text-right">
-                  <b>₱ {slip.totalDeductions.toLocaleString()}</b>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          </div>
-
-          <div className="slip .net">
-            <span>{t('slip.netPay')}</span>
-            <b>₱ {slip.netPay.toLocaleString()}</b>
-          </div>
-        </div>
-      </div>
+              </div>
+            ))}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

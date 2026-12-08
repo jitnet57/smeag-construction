@@ -749,7 +749,8 @@ const DICT = {
 
   // --- Payslip --------------------------------------------------------------
   'slip.worker': { en: 'Worker:', ko: '인부:' },
-  'slip.batchPdf': { en: 'Batch PDF (143)', ko: '전체 일괄 PDF (143명)' },
+  'slip.batchPdf': { en: 'Batch PDF · 4 per page', ko: '전체 일괄 PDF · 1장에 4명' },
+  'slip.workerNo': { en: 'Worker No.', ko: '워커 번호' },
   'slip.printPdf': { en: 'Print this Payslip PDF', ko: '이 명세서 PDF 인쇄' },
   'slip.name': { en: 'Name', ko: '성명' },
   'slip.position': { en: 'Position', ko: '직급' },

@@ -212,6 +212,38 @@ input.in:focus {
   color: #aebfd2;
 }
 
+.slip .slip-header .slip-header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: inherit;
+  color: #fff;
+}
+
+.slip .slip-header .slip-no {
+  font-size: 11px;
+  color: #aebfd2;
+  white-space: nowrap;
+}
+
+.slip .slip-header .slip-no b {
+  font-size: 15px;
+  color: #fff;
+  margin-left: 4px;
+}
+
+.slip .grid2 b .slip-no-inline {
+  color: var(--muted);
+  font-weight: normal;
+  margin-left: 4px;
+}
+
+/* Print-only container for 4-up payslip sheets (rendered into <body>) */
+.slip-print {
+  display: none;
+}
+
 .slip .slip-body {
   padding: 18px 20px;
 }
@@ -275,13 +307,11 @@ input.in:focus {
   font-weight: bold;
 }
 
-/* Print: show only the payslip card (used by "Print Payslip PDF") */
+/* Print */
 @media print {
   body * {
     visibility: hidden;
   }
-  .slip,
-  .slip *,
   .wr-print,
   .wr-print * {
     visibility: visible;
@@ -299,17 +329,90 @@ input.in:focus {
   .wr-print .no-print {
     display: none !important;
   }
-  .slip {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    box-shadow: none;
-  }
   aside {
     display: none !important;
   }
   @page {
     margin: 12mm;
   }
+
+  /* Payslips: 4 per sheet of bond paper (2 × 2), cut lines between them */
+  body.slips-mode > *:not(.slip-print) {
+    display: none !important;
+  }
+  body.slips-mode .slip-print,
+  body.slips-mode .slip-print * {
+    visibility: visible;
+  }
+  body.slips-mode .slip-print {
+    display: block;
+  }
+  .slip-print .slip-page {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 6mm;
+    height: calc(11in - 16mm);
+    page: slips;
+    page-break-after: always;
+    break-after: page;
+    box-sizing: border-box;
+  }
+  .slip-print .slip-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+  .slip-print .slip.slip-compact {
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    border: 1px dashed #94a3b8;
+    border-radius: 0;
+    overflow: hidden;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .slip-compact .slip-header {
+    padding: 6px 10px;
+  }
+  .slip-compact .slip-header b {
+    font-size: 12px;
+  }
+  .slip-compact .slip-header div,
+  .slip-compact .slip-header .slip-no {
+    font-size: 8px;
+  }
+  .slip-compact .slip-header .slip-no b {
+    font-size: 12px;
+  }
+  .slip-compact .slip-body {
+    padding: 6px 10px;
+  }
+  .slip-compact .grid2 {
+    font-size: 9px;
+    gap: 2px 10px;
+    margin-bottom: 6px;
+  }
+  .slip-compact table {
+    font-size: 8.5px !important;
+    width: 100%;
+  }
+  .slip-compact table th,
+  .slip-compact table td {
+    padding: 2px 4px !important;
+  }
+  .slip-compact .net {
+    padding: 5px 10px;
+    margin-top: 6px;
+    font-size: 10px;
+  }
+  .slip-compact .net b {
+    font-size: 14px;
+  }
+}
+
+/* Short bond paper (Letter 8.5×11in) for the payslip sheets only */
+@page slips {
+  size: letter;
+  margin: 8mm;
 }
