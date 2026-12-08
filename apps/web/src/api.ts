@@ -16,7 +16,7 @@ import type {
   PayrollConfig,
 } from '@brightem/shared';
 import { localApi } from './localApi';
-import { supabaseApi } from './supabaseApi';
+import { supabaseApi, type TrashItem } from './supabaseApi';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000';
 
@@ -467,8 +467,26 @@ interface AttendanceAllCrews {
   getAttendanceAllCrews(period: string): Promise<AttendanceRecord[]>;
 }
 
-export const api: typeof baseApi & AttendanceAllCrews = {
+// Trash bin: only the Supabase deployment keeps deleted records
+// (20261215_trash_bin.sql); the other backends delete for good.
+interface TrashBin {
+  hasTrash: boolean;
+  getTrash(): Promise<TrashItem[]>;
+  restoreTrash(id: number): Promise<void>;
+  purgeTrash(id?: number): Promise<void>;
+}
+export type { TrashItem };
+
+const noTrash = async (): Promise<never> => {
+  throw new Error('The trash bin needs the Supabase deployment');
+};
+
+export const api: typeof baseApi & AttendanceAllCrews & TrashBin = {
   ...baseApi,
+  hasTrash: USE_SUPABASE,
+  getTrash: USE_SUPABASE ? supabaseApi.getTrash : async () => [],
+  restoreTrash: USE_SUPABASE ? supabaseApi.restoreTrash : noTrash,
+  purgeTrash: USE_SUPABASE ? supabaseApi.purgeTrash : noTrash,
   async getAttendanceRoster() {
     return USE_SUPABASE ? supabaseApi.getAttendanceRoster() : baseApi.getEmployees();
   },
@@ -510,6 +528,6 @@ export const api: typeof baseApi & AttendanceAllCrews = {
     const others = (await baseApi.getAssignments(date)).filter((a) => !ids.has(a.employeeId));
     return baseApi.saveAssignments(date, [...others, ...own]);
   },
-} as typeof baseApi & AttendanceAllCrews;
+} as typeof baseApi & AttendanceAllCrews & TrashBin;
 
 export { USE_MOCK };

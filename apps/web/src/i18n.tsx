@@ -35,6 +35,47 @@ const DICT = {
   'nav.accounts': { en: 'Accounts', ko: '계정 관리' },
   'nav.messages': { en: 'Messages', ko: '메시지' },
   'nav.report': { en: 'Weekly Report', ko: '주간 리포트' },
+  'nav.trash': { en: 'Trash', ko: '휴지통' },
+
+  // --- Trash bin ---------------------------------------------------------------
+  'trash.title': { en: 'Trash', ko: '휴지통' },
+  'trash.intro': {
+    en: 'Deleted items stay here for {days} days. Restore brings back the item with its related records.',
+    ko: '삭제한 항목은 {days}일 동안 보관됩니다. 복구하면 관련 기록까지 함께 되살아납니다.',
+  },
+  'trash.all': { en: 'All', ko: '전체' },
+  'trash.none': { en: 'The trash is empty.', ko: '휴지통이 비어 있습니다.' },
+  'trash.restore': { en: 'Restore', ko: '복구' },
+  'trash.purge': { en: 'Delete forever', ko: '영구 삭제' },
+  'trash.empty': { en: 'Empty trash', ko: '휴지통 비우기' },
+  'trash.deletedBy': { en: 'Deleted by {who} · {when}', ko: '{who} 삭제 · {when}' },
+  'trash.related': { en: '{n} related records', ko: '관련 기록 {n}건' },
+  'trash.daysLeft': { en: '{n} days left', ko: '{n}일 후 자동 삭제' },
+  'trash.purgeConfirm': {
+    en: 'Delete "{name}" forever? This cannot be undone.',
+    ko: '"{name}" 항목을 영구 삭제할까요? 되돌릴 수 없습니다.',
+  },
+  'trash.emptyConfirm': {
+    en: 'Delete all {n} items in the trash forever? This cannot be undone.',
+    ko: '휴지통의 {n}개 항목을 모두 영구 삭제할까요? 되돌릴 수 없습니다.',
+  },
+  'trash.exists': {
+    en: 'Cannot restore: an item with the same ID exists again.',
+    ko: '복구할 수 없습니다: 같은 ID의 항목이 이미 다시 존재합니다.',
+  },
+  'trash.forbidden': { en: 'Only admins and managers can use the trash.', ko: '휴지통은 관리자·매니저만 사용할 수 있습니다.' },
+  'trash.notInstalled': {
+    en: 'The trash bin is not set up in the database yet (migration 20261215_trash_bin.sql).',
+    ko: '데이터베이스에 휴지통이 아직 설치되지 않았습니다 (마이그레이션 20261215_trash_bin.sql).',
+  },
+  'trash.unsupported': { en: 'The trash bin works only with the Supabase deployment.', ko: '휴지통은 Supabase 배포에서만 동작합니다.' },
+  'trash.error': { en: 'Something went wrong:', ko: '오류가 발생했습니다:' },
+  'trash.kind.employees': { en: 'Employee', ko: '직원' },
+  'trash.kind.tasks': { en: 'Task', ko: '작업' },
+  'trash.kind.material_requests': { en: 'Material request', ko: '자재 요청서' },
+  'trash.kind.material_stock': { en: 'Stock item', ko: '재고 자재' },
+  'trash.kind.room_photos': { en: 'Room photo', ko: '호실 사진' },
+  'trash.kind.holidays': { en: 'Holiday', ko: '휴일' },
 
   // --- Messages (wording from pelham-shift) ------------------------------------
   'msg.teamTitle': { en: 'Team messages', ko: '팀 메시지' },
@@ -809,8 +850,8 @@ const DICT = {
   'emp.edit': { en: 'Edit', ko: '수정' },
   'emp.delete': { en: 'Delete', ko: '삭제' },
   'emp.deleteConfirm': {
-    en: 'Delete "{name}"? This also removes their attendance and deduction records and cannot be undone.',
-    ko: '"{name}" 직원을 삭제할까요? 해당 직원의 출근·공제 기록도 함께 삭제되며 되돌릴 수 없습니다.',
+    en: 'Delete "{name}"? Their attendance and deduction records go with them. An admin can restore them from the Trash within 30 days.',
+    ko: '"{name}" 직원을 삭제할까요? 출근·공제 기록도 함께 삭제되며, 30일 안에 관리자가 휴지통에서 복구할 수 있습니다.',
   },
   'emp.deleteError': { en: 'Failed to delete employee.', ko: '직원 삭제에 실패했습니다.' },
   'emp.thActions': { en: 'Edit', ko: '수정' },

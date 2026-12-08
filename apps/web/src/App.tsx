@@ -19,6 +19,7 @@ import Accounts, { ROLE_LABEL } from './screens/Accounts';
 import Login from './screens/Login';
 import Messages from './screens/Messages';
 import WeeklyReport from './screens/WeeklyReport';
+import Trash from './screens/Trash';
 import { useUnreadMessages } from './components/useUnreadMessages';
 import { authApi, useAuth } from './auth';
 import type { Role, Session } from './auth';
@@ -41,7 +42,8 @@ type ScreenKey =
   | 'stock'
   | 'settings'
   | 'accounts'
-  | 'messages';
+  | 'messages'
+  | 'trash';
 
 interface NavItem {
   key: ScreenKey;
@@ -65,6 +67,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'messages', icon: '💬', labelKey: 'nav.messages' },
   { key: 'settings', icon: '⚙', labelKey: 'nav.settings' },
   { key: 'accounts', icon: '🔐', labelKey: 'nav.accounts' },
+  { key: 'trash', icon: '🗑', labelKey: 'nav.trash' },
 ];
 
 // Screens each role may open. Team leaders get the field screens only.
@@ -123,6 +126,7 @@ const SCREEN_TITLES: Record<ScreenKey, TKey> = {
   settings: 'nav.settings',
   accounts: 'nav.accounts',
   messages: 'nav.messages',
+  trash: 'nav.trash',
 };
 
 export default function App() {
@@ -262,6 +266,7 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
       currentScreen !== 'settings' &&
       currentScreen !== 'accounts' &&
       currentScreen !== 'messages' &&
+      currentScreen !== 'trash' &&
       currentScreen !== 'employees' &&
       currentScreen !== 'skills' &&
       currentScreen !== 'tasks' &&
@@ -303,6 +308,8 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
         return <Accounts />;
       case 'messages':
         return <Messages />;
+      case 'trash':
+        return <Trash />;
       default:
         return null;
     }

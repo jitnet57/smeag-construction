@@ -899,17 +899,9 @@ export const supabaseApi = {
   },
 
   async deleteRoomPhoto(id: string): Promise<void> {
-    const client = sb();
-    const { data, error } = await client
-      .from('room_photos')
-      .select('path')
-      .eq('id', id)
-      .single();
-    if (error) throw error;
-    if (data?.path) {
-      await client.storage.from('room-photos').remove([data.path]);
-    }
-    const del = await client.from('room_photos').delete().eq('id', id);
+    // The file stays in storage while the photo sits in the trash bin
+    // (20261215_trash_bin.sql); purgeTrash() removes it for good.
+    const del = await sb().from('room_photos').delete().eq('id', id);
     if (del.error) throw del.error;
   },
 
@@ -1062,8 +1054,13 @@ export const supabaseApi = {
     return resolvePhotoUrl(url);
   },
   async deleteEmployee(employeeId: string): Promise<void> {
-    // Remove child rows that don't cascade (attendance, employee_deductions);
-    // employee_skills / task_assignments / payroll_overrides cascade on delete.
+    // With the trash bin (20261215_trash_bin.sql) one DELETE is enough: the
+    // trigger saves the worker with their attendance, deductions, skills … and
+    // removes the rows that don't cascade. Without it the attendance foreign
+    // key refuses (23503) and the child rows are removed here first.
+    const first = await sb().from('employees').delete().eq('id', employeeId);
+    if (!first.error) return;
+    if (first.error.code !== '23503') throw first.error;
     const delAtt = await sb().from('attendance').delete().eq('employee_id', employeeId);
     if (delAtt.error) throw delAtt.error;
     const delDed = await sb()
@@ -1074,6 +1071,44 @@ export const supabaseApi = {
     const { error } = await sb().from('employees').delete().eq('id', employeeId);
     if (error) throw error;
   },
+
+  // --- Trash bin (20261215_trash_bin.sql; admin / manager) ------------------
+  async getTrash(): Promise<TrashItem[]> {
+    const { data, error } = await sb().rpc('app_trash_list');
+    if (error) throw error;
+    return (data ?? []).map((r: any) => ({
+      id: Number(r.id),
+      table: r.table_name,
+      label: r.label ?? '',
+      deletedBy: r.deleted_by ?? '',
+      deletedAt: r.deleted_at,
+      childCount: Number(r.child_count) || 0,
+    }));
+  },
+
+  async restoreTrash(id: number): Promise<void> {
+    const { error } = await sb().rpc('app_trash_restore', { p_id: id });
+    if (error) throw error;
+  },
+
+  /** Delete one item for good (no id = empty the bin), with its photo files. */
+  async purgeTrash(id?: number): Promise<void> {
+    const { data, error } = await sb().rpc('app_trash_purge', { p_id: id ?? null });
+    if (error) throw error;
+    const paths = ((data ?? []) as (string | null)[]).filter((p): p is string => !!p);
+    if (paths.length) await sb().storage.from('room-photos').remove(paths);
+  },
 };
+
+export interface TrashItem {
+  id: number;
+  /** Source table: employees, tasks, material_requests, material_stock, room_photos, holidays */
+  table: string;
+  label: string;
+  deletedBy: string;
+  deletedAt: string;
+  /** Related rows saved with it (attendance, skills, stock moves …) */
+  childCount: number;
+}
 
 export type SupabaseApi = typeof supabaseApi;
