@@ -5,13 +5,7 @@ import { api } from '../api';
 import { useI18n } from '../i18n';
 import { useEmployeeFields } from '../lib/employeeFields';
 
-const POSITIONS = [
-  'SKILLED',
-  'LABOR',
-  'ELECTRICIAN',
-  'HOUSEKEEPING',
-  'SECURITY',
-];
+const POSITIONS = ['SKILLED', 'LABOR'];
 
 type NewWorker = {
   name: string;
@@ -298,7 +292,12 @@ export default function Employees(): JSX.Element {
   });
 
   // Count by position
-  const positionCounts = POSITIONS.reduce(
+  // Filter keeps legacy positions still held by existing workers.
+  const filterPositions = [
+    ...POSITIONS,
+    ...[...new Set(employees.map((e) => e.position))].filter((p) => p && !POSITIONS.includes(p)).sort(),
+  ];
+  const positionCounts = filterPositions.reduce(
     (acc, pos) => {
       acc[pos] = employees.filter((e) => e.position === pos).length;
       return acc;
@@ -367,7 +366,7 @@ export default function Employees(): JSX.Element {
             }
             className={`${inputCls} bg-white`}
           >
-            {POSITIONS.map((p) => (
+            {(POSITIONS.includes(form.position) ? POSITIONS : [...POSITIONS, form.position]).map((p) => (
               <option key={p} value={p}>
                 {p}
               </option>
@@ -521,7 +520,7 @@ export default function Employees(): JSX.Element {
           className="border border-line rounded-lg px-3 py-2 text-sm bg-white"
         >
           <option value="ALL">{t('emp.allPositions')}</option>
-          {POSITIONS.map((pos) => (
+          {filterPositions.map((pos) => (
             <option key={pos} value={pos}>
               {pos} ({positionCounts[pos]})
             </option>
