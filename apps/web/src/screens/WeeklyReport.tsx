@@ -273,7 +273,7 @@ export default function WeeklyReport({ period }: { period: PayPeriod | null }) {
     });
 
   useEffect(() => {
-    api.getEmployees().then(setEmployees).catch(() => undefined);
+    api.getAllEmployees().then(setEmployees).catch(() => undefined);
     api.getCrews().then(setCrews).catch(() => undefined);
   }, []);
 

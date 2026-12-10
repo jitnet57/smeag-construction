@@ -503,6 +503,7 @@ export const localApi = {
       pagibigDeduction?: number | null;
       philhealthDeduction?: number | null;
       custom?: Record<string, string>;
+      active?: boolean;
     }
   ): Promise<Employee> {
     const emp = employees.find((e) => e.id === employeeId);
@@ -515,6 +516,7 @@ export const localApi = {
       emp.incentiveDailyRate = incentiveByPosition[patch.position] ?? emp.incentiveDailyRate;
     }
     if (patch.ratePerDay !== undefined) emp.ratePerDay = patch.ratePerDay;
+    if (patch.active !== undefined) emp.active = patch.active;
     if (patch.incentiveDailyRate !== undefined)
       emp.incentiveDailyRate =
         patch.incentiveDailyRate == null ? undefined : Number(patch.incentiveDailyRate);

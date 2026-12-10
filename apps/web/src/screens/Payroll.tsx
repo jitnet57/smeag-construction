@@ -26,7 +26,7 @@ export default function Payroll({ period }: Props) {
   const [detail, setDetail] = useState<PayslipResult | null>(null);
 
   useEffect(() => {
-    api.getEmployees().then(setEmployees);
+    api.getAllEmployees().then(setEmployees);
   }, []);
 
   const loadPayroll = useCallback(async () => {

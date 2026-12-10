@@ -449,7 +449,6 @@ export const supabaseApi = {
       fetchConfig(),
       fetchDeductions(period),
     ]);
-    const active = employees.filter((e) => e.active);
     // all attendance for the period, grouped by employee
     const { data, error } = await sb()
       .from('attendance')
@@ -464,6 +463,8 @@ export const supabaseApi = {
       arr.push(rec);
       byEmp.set(rec.employeeId, arr);
     }
+    // Archived workers are still paid for the days they worked in this period.
+    const active = employees.filter((e) => e.active || byEmp.has(e.id));
     const extras = await fetchExtras(p, config);
     return active.map((employee) =>
       calcPayslip(
@@ -986,6 +987,7 @@ export const supabaseApi = {
       pagibigDeduction?: number | null;
       philhealthDeduction?: number | null;
       custom?: Record<string, string>;
+      active?: boolean;
     }
   ): Promise<Employee> {
     const row: any = {};
@@ -1011,6 +1013,7 @@ export const supabaseApi = {
     if (patch.philhealthDeduction !== undefined)
       row.philhealth_deduction = patch.philhealthDeduction ?? 0;
     if (patch.custom !== undefined) row.custom_fields = patch.custom;
+    if (patch.active !== undefined) row.active = patch.active;
     const { data, error } = await sb()
       .from('employees')
       .update(row)

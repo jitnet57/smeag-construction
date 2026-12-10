@@ -85,6 +85,7 @@ export default function Employees(): JSX.Element {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPosition, setSelectedPosition] = useState('ALL');
+  const [showArchived, setShowArchived] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Editable ID info (age / id number) and photo URLs, keyed by employee id.
@@ -110,7 +111,7 @@ export default function Employees(): JSX.Element {
   const loadEmployees = () => {
     setLoading(true);
     api
-      .getEmployees()
+      .getAllEmployees()
       .then((data) => {
         setEmployees(data);
         const a: Record<string, string> = {};
@@ -258,6 +259,18 @@ export default function Employees(): JSX.Element {
     }
   };
 
+  // Archive a resigned worker (or bring them back). Records are kept.
+  const toggleArchive = async (emp: Employee) => {
+    const key = emp.active ? 'emp.archiveConfirm' : 'emp.unarchiveConfirm';
+    if (!window.confirm(t(key).replace('{name}', emp.name))) return;
+    try {
+      await api.updateEmployee(emp.id, { active: !emp.active });
+      loadEmployees();
+    } catch {
+      alert(t('emp.archiveError'));
+    }
+  };
+
   // Trigger the hidden file picker for a given worker's photo.
   const pickPhoto = (empId: string) => {
     setUploadFor(empId);
@@ -279,8 +292,12 @@ export default function Employees(): JSX.Element {
     }
   };
 
+  // Active list or Archive view.
+  const archivedCount = employees.filter((e) => !e.active).length;
+  const listed = employees.filter((e) => (showArchived ? !e.active : e.active));
+
   // Filter employees
-  const filtered = employees.filter((emp) => {
+  const filtered = listed.filter((emp) => {
     const q = searchTerm.toLowerCase();
     const matchesSearch =
       emp.name.toLowerCase().includes(q) ||
@@ -295,11 +312,11 @@ export default function Employees(): JSX.Element {
   // Filter keeps legacy positions still held by existing workers.
   const filterPositions = [
     ...POSITIONS,
-    ...[...new Set(employees.map((e) => e.position))].filter((p) => p && !POSITIONS.includes(p)).sort(),
+    ...[...new Set(listed.map((e) => e.position))].filter((p) => p && !POSITIONS.includes(p)).sort(),
   ];
   const positionCounts = filterPositions.reduce(
     (acc, pos) => {
-      acc[pos] = employees.filter((e) => e.position === pos).length;
+      acc[pos] = listed.filter((e) => e.position === pos).length;
       return acc;
     },
     {} as Record<string, number>
@@ -529,9 +546,21 @@ export default function Employees(): JSX.Element {
 
         <div className="flex-1" />
 
-        <button className="btn" onClick={openAdd}>
-          {t('emp.addWorker')}
+        <button
+          className="rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-dark hover:bg-gray-50"
+          onClick={() => {
+            setShowArchived((v) => !v);
+            setSelectedPosition('ALL');
+          }}
+        >
+          {showArchived ? t('emp.activeView') : `🗄 ${t('emp.archiveView')} (${archivedCount})`}
         </button>
+
+        {!showArchived && (
+          <button className="btn" onClick={openAdd}>
+            {t('emp.addWorker')}
+          </button>
+        )}
       </div>
 
       {/* Add / Edit-worker modal */}
@@ -581,7 +610,7 @@ export default function Employees(): JSX.Element {
       {/* Table */}
       <div className="panel">
         <h3 className="text-sm font-bold text-dark mb-3">
-          {t('emp.masterTitle')} ({employees.length}{t('emp.masterUnit')})
+          {showArchived ? t('emp.archiveTitle') : t('emp.masterTitle')} ({listed.length}{t('emp.masterUnit')})
         </h3>
         {/* Mobile card view */}
         <div className="md:hidden space-y-3">
@@ -624,6 +653,12 @@ export default function Employees(): JSX.Element {
                     className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-primary hover:bg-gray-50"
                   >
                     {t('emp.edit')}
+                  </button>
+                  <button
+                    onClick={() => toggleArchive(emp)}
+                    className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-50"
+                  >
+                    {emp.active ? t('emp.archive') : t('emp.unarchive')}
                   </button>
                   <button
                     onClick={() => handleDelete(emp)}
@@ -673,6 +708,12 @@ export default function Employees(): JSX.Element {
                         className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-primary hover:bg-gray-50"
                       >
                         {t('emp.edit')}
+                      </button>
+                      <button
+                        onClick={() => toggleArchive(emp)}
+                        className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-50"
+                      >
+                        {emp.active ? t('emp.archive') : t('emp.unarchive')}
                       </button>
                       <button
                         onClick={() => handleDelete(emp)}

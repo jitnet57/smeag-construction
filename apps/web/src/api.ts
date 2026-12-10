@@ -395,6 +395,7 @@ const networkApi = {
       pagibigDeduction?: number | null;
       philhealthDeduction?: number | null;
       custom?: Record<string, string>;
+      active?: boolean;
     }
   ): Promise<Employee> {
     const updated = await fetchApi<Employee>(
@@ -463,6 +464,7 @@ function byEmployee<T extends { employeeId: string }>(rows: T[], ids: Set<string
 // check in workers of other crews (the database allows it, see
 // 20261214_attendance_all_crews.sql); other screens stay crew-scoped.
 interface AttendanceAllCrews {
+  getAllEmployees(): Promise<Employee[]>;
   getAttendanceRoster(): Promise<Employee[]>;
   getAttendanceAllCrews(period: string): Promise<AttendanceRecord[]>;
 }
@@ -488,12 +490,21 @@ export const api: typeof baseApi & AttendanceAllCrews & TrashBin = {
   restoreTrash: USE_SUPABASE ? supabaseApi.restoreTrash : noTrash,
   purgeTrash: USE_SUPABASE ? supabaseApi.purgeTrash : noTrash,
   async getAttendanceRoster() {
-    return USE_SUPABASE ? supabaseApi.getAttendanceRoster() : baseApi.getEmployees();
+    const emps = USE_SUPABASE
+      ? await supabaseApi.getAttendanceRoster()
+      : await baseApi.getEmployees();
+    return emps.filter((e) => e.active);
   },
   async getAttendanceAllCrews(period: string) {
     return baseApi.getAttendance(period);
   },
+  // Archived (resigned) workers are left out of every list except the
+  // Employees screen's Archive view and past-period lookups (getAllEmployees).
   async getEmployees() {
+    const emps = await baseApi.getEmployees();
+    return emps.filter((e) => e.active && inScope(e));
+  },
+  async getAllEmployees() {
     const emps = await baseApi.getEmployees();
     return crewScope ? emps.filter(inScope) : emps;
   },
