@@ -141,6 +141,10 @@ function toAttendance(r: any): AttendanceRecord {
     confirmed: r.confirmed ?? false,
     confirmedBy: r.confirmed_by ?? null,
     confirmedAt: r.confirmed_at ?? null,
+    checkinGps: r.checkin_lat == null ? null
+      : { lat: Number(r.checkin_lat), lng: Number(r.checkin_lng), acc: Number(r.checkin_acc), distM: r.checkin_dist_m == null ? null : Number(r.checkin_dist_m) },
+    checkoutGps: r.checkout_lat == null ? null
+      : { lat: Number(r.checkout_lat), lng: Number(r.checkout_lng), acc: Number(r.checkout_acc), distM: r.checkout_dist_m == null ? null : Number(r.checkout_dist_m) },
   };
 }
 
@@ -154,6 +158,16 @@ function fromAttendance(rec: AttendanceRecord): Record<string, unknown> {
   if (rec.nightOut !== undefined) extra.night_out = rec.nightOut;
   // confirmed_at is stamped by the database (trigger _attendance_confirm_stamp).
   if (rec.confirmedBy !== undefined) extra.confirmed_by = rec.confirmedBy;
+  // Phone GPS of a check-in / check-out tap (the database checks the distance).
+  const gps = (p: 'checkin' | 'checkout', g: AttendanceRecord['checkinGps']) => {
+    if (!g) return;
+    extra[`${p}_lat`] = g.lat;
+    extra[`${p}_lng`] = g.lng;
+    extra[`${p}_acc`] = g.acc;
+    extra[`${p}_dist_m`] = g.distM ?? null;
+  };
+  gps('checkin', rec.checkinGps);
+  gps('checkout', rec.checkoutGps);
   return {
     ...extra,
     employee_id: rec.employeeId,

@@ -25,6 +25,7 @@ import type {
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { setAttendanceTimes, manilaNow } from '../auth';
+import { readGps } from '../lib/geo';
 
 // 17.25 → "17:15"
 const hourToHhmm = (h: number) => {
@@ -46,6 +47,8 @@ const slug = (s: string) =>
 export default function Settings() {
   const { t } = useI18n();
   const [config, setConfig] = useState<PayrollConfig | null>(null);
+  const [siteReading, setSiteReading] = useState(false);
+  const [siteAcc, setSiteAcc] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [skills, setSkills] = useState<SkillRow[]>([]);
@@ -594,6 +597,79 @@ export default function Settings() {
         );
       })()}
 
+      {/* Site location: GPS check-in / check-out */}
+      <div className="panel">
+        <h3 className="text-sm font-bold text-dark mb-3">
+          <span className="inline-block w-1 h-4 bg-primary rounded mr-2" />
+          {t('set.siteTitle')}
+        </h3>
+        <div className="note mb-3">{t('set.siteNote')}</div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className="btn"
+            disabled={siteReading}
+            onClick={async () => {
+              setSiteReading(true);
+              try {
+                const fix = await readGps(20000);
+                setSiteAcc(fix.acc);
+                setConfig((c) => c && {
+                  ...c,
+                  siteLocation: { lat: fix.lat, lng: fix.lng, radiusM: c.siteLocation?.radiusM ?? 50 },
+                });
+              } catch (e) {
+                alert(t(e === 'denied' ? 'att.gpsDenied' : 'att.gpsOff'));
+              } finally {
+                setSiteReading(false);
+              }
+            }}
+          >
+            {siteReading ? t('set.siteReading') : t('set.siteUseHere')}
+          </button>
+          <label className="flex items-center gap-2 text-sm">
+            {t('set.siteRadius')}
+            <input
+              type="number"
+              min={10}
+              step={5}
+              value={config.siteLocation?.radiusM ?? 50}
+              disabled={!config.siteLocation}
+              onChange={(e) => config.siteLocation && setConfig({
+                ...config,
+                siteLocation: { ...config.siteLocation, radiusM: Math.max(10, Math.round(Number(e.target.value) || 50)) },
+              })}
+              className="border border-line rounded px-2 py-1 w-20 text-center"
+            />
+            m
+          </label>
+          {config.siteLocation && (
+            <button type="button" className="btn ghost" onClick={() => {
+              const { siteLocation: _, ...rest } = config;
+              setConfig(rest);
+              setSiteAcc(null);
+            }}>
+              {t('set.siteClear')}
+            </button>
+          )}
+        </div>
+        <div className="text-xs text-muted mt-2">
+          {config.siteLocation ? (
+            <>
+              <a
+                className="underline"
+                target="_blank"
+                rel="noreferrer"
+                href={`https://maps.google.com/?q=${config.siteLocation.lat},${config.siteLocation.lng}`}
+              >
+                {config.siteLocation.lat.toFixed(6)}, {config.siteLocation.lng.toFixed(6)}
+              </a>
+              {siteAcc != null && <> · {t('set.siteAcc').replace('{a}', String(siteAcc))}</>}
+            </>
+          ) : t('set.siteNone')}
+        </div>
+      </div>
+
       {/* Incentive Configuration */}
       <div className="panel">
         <h3 className="text-sm font-bold text-dark mb-3">
@@ -846,10 +922,14 @@ export default function Settings() {
         <div className="note">{t('set.fieldsNote')}</div>
       </div>
 
-      {/* Save Button */}
-      <div className="flex gap-2 justify-end">
-        <button className="btn ghost">{t('set.cancel')}</button>
-        <button onClick={handleSave} disabled={saving} className="btn">
+      {/* Save Button — floats at the right edge, vertically centred, so it
+          stays on screen while scrolling */}
+      <div className="fixed right-4 top-1/2 -translate-y-1/2 z-40 flex flex-col gap-2">
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="btn shadow-lg"
+        >
           {saving ? t('set.saving') : t('set.save')}
         </button>
       </div>

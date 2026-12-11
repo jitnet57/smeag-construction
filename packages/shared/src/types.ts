@@ -88,6 +88,17 @@ export interface AttendanceRecord {
   confirmed?: boolean;   // confirmed & applied — locked against edits
   confirmedBy?: string | null; // who pressed "Confirm & Apply" (display name)
   confirmedAt?: string | null; // when (ISO, set by the database)
+  /** Phone GPS at the check-in / check-out tap (sent only with that tap). */
+  checkinGps?: GpsFix | null;
+  checkoutGps?: GpsFix | null;
+}
+
+/** One GPS reading: position, accuracy (m) and distance from the site (m, if set). */
+export interface GpsFix {
+  lat: number;
+  lng: number;
+  acc: number;
+  distM?: number | null;
 }
 
 export type HolidayKind = "special" | "legal";
@@ -196,6 +207,13 @@ export interface PayDailyEntry {
   canteenItems?: number[] | null; // individual canteen purchases ₱ of that day
 }
 
+/** Centre of the work site and how far from it check-in / check-out is allowed. */
+export interface SiteLocation {
+  lat: number;
+  lng: number;
+  radiusM: number; // e.g. 50
+}
+
 export interface PayrollConfig {
   currency: string;               // "PHP"
   standardHoursPerDay: number;    // 8
@@ -213,6 +231,8 @@ export interface PayrollConfig {
   attendanceSchedules?: AttendanceSchedule[];
   /** Canteen deduction cycle (OT·Canteen·Holidays screen). Falls back to DEFAULT_CANTEEN_CYCLE. */
   canteenCycle?: CanteenCycle;
+  /** Work site for GPS check-in / check-out (Settings → Site location). Unset = GPS on, no distance limit. */
+  siteLocation?: SiteLocation;
   // deductions the employer applies per-employee (loans, cash advance, canteen)
   // are supplied per payroll run, not in global config.
 }

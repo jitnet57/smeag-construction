@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import type { PayPeriod, AttendanceRecord, Employee, AttendancePhoto, AttendancePhotoKind } from '@brightem/shared';
+import type { PayPeriod, AttendanceRecord, Employee, AttendancePhoto, AttendancePhotoKind, GpsFix, SiteLocation } from '@brightem/shared';
+import { readGps, watchGps, withDistance, insideSite, siteOf } from '../lib/geo';
+import type { GpsState, GpsError } from '../lib/geo';
 import { api } from '../api';
 import { onDataChanged } from '../offline';
 import { useI18n } from '../i18n';
@@ -31,6 +33,7 @@ const KIND_LABEL: Record<AttendancePhotoKind, string> = {
   night_in: 'att.nightIn',
   night_out: 'att.nightOut',
 };
+
 
 const KIND_ICON: Record<AttendancePhotoKind, string> = {
   check_in: '📷',
@@ -286,7 +289,50 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
 
   // Camera check-in / check-out (and break) photos for the selected date.
   const [photos, setPhotos] = useState<AttendancePhoto[]>([]);
-  const [camera, setCamera] = useState<{ employeeId: string; kind: AttendancePhotoKind } | null>(null);
+  const [camera, setCamera] = useState<{ employeeId: string; kind: AttendancePhotoKind; gps?: GpsFix } | null>(null);
+  // Work site for GPS check-in / check-out (Settings → Site location).
+  const [site, setSite] = useState<SiteLocation | null>(null);
+  // Worker whose check-in / check-out is waiting for a GPS reading.
+  const [gpsWaiting, setGpsWaiting] = useState<string | null>(null);
+  // GPS of this phone, watched while the page is open: every attendance button
+  // (check-in / out, lunch, OT, night shift) is off unless GPS is on.
+  const [gpsState, setGpsState] = useState<GpsState>('checking');
+  const lastFixRef = useRef<{ fix: GpsFix; at: number } | null>(null);
+  const [gpsRetry, setGpsRetry] = useState(0);
+  useEffect(() => {
+    const onFix = (fix: GpsFix) => {
+      lastFixRef.current = { fix, at: Date.now() };
+      setGpsState('ok');
+    };
+    // A timeout only means no new reading yet (weak signal): the state stays.
+    // Location turned off / not allowed turns every button off.
+    const onErr = (err: GpsError) => {
+      if (err === 'timeout') return;
+      lastFixRef.current = null;
+      setGpsState(err === 'denied' ? 'denied' : 'off');
+    };
+    let stop = watchGps(onFix, onErr);
+    // Location turned back on / allowed again, or the page shown again: restart.
+    const restart = () => {
+      if (document.visibilityState !== 'visible') return;
+      stop();
+      stop = watchGps(onFix, onErr);
+    };
+    document.addEventListener('visibilitychange', restart);
+    let perm: PermissionStatus | null = null;
+    navigator.permissions?.query({ name: 'geolocation' }).then((p) => {
+      perm = p;
+      p.onchange = () => {
+        if (p.state === 'denied') onErr('denied');
+        restart();
+      };
+    }).catch(() => {});
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', restart);
+      if (perm) perm.onchange = null;
+    };
+  }, [gpsRetry]);
   const [viewer, setViewer] = useState<string | null>(null);
   // Click a name: that worker's attendance for every date of the period.
   const [history, setHistory] = useState<Employee | null>(null);
@@ -346,6 +392,7 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
       .getConfig()
       .then((cfg) => {
         setAttendanceTimes(cfg);
+        setSite(siteOf(cfg));
         setTick((n) => n + 1);
       })
       .catch(() => {});
@@ -441,15 +488,17 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
   const openWhenLocked = (kind: AttendancePhotoKind) =>
     kind === 'break_in' || kind === 'break_out' || kind === 'check_out';
   const camDisabled = (row: AttendanceRow, kind: AttendancePhotoKind) =>
-    EXTRA_FIELD[kind]
+    gpsState !== 'ok' ||
+    (    EXTRA_FIELD[kind]
       ? !isToday || isLocked(row) || saving.has(row.employee.id) || extraBlocked(row, kind)
       : !isToday || (isLocked(row) && !openWhenLocked(kind)) || saving.has(row.employee.id) || checkedOut(row)
       || (kind === 'check_in' && (amInLocked || checkedIn(row)))
       || (kind === 'check_out' && pmOutLocked)
       // Lunch out is on even without a Lunch in; off only once it is recorded.
-      || (kind === 'break_out' && row.breakOut != null);
+      || (kind === 'break_out' && row.breakOut != null));
   const camTitle = (row: AttendanceRow, kind: AttendancePhotoKind) =>
     !isToday ? t('att.camOnlyToday')
+      : gpsState !== 'ok' ? t(gpsState === 'denied' ? 'att.gpsDenied' : gpsState === 'checking' ? 'att.gpsChecking' : 'att.gpsOff')
       : isLocked(row) ? undefined
       : EXTRA_FIELD[kind] ? (
         extraDone(row, kind) ? t('att.alreadyDone') : undefined)
@@ -532,7 +581,7 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
   // saved as a draft) and keep the photo on this phone.
   const handleCapture = async (blob: Blob) => {
     if (!camera) return;
-    const { employeeId, kind } = camera;
+    const { employeeId, kind, gps } = camera;
     setCamera(null);
     const idx = rows.findIndex((r) => r.employee.id === employeeId);
     // Already done (or still saving): record nothing a second time.
@@ -561,6 +610,9 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
           ...(kind === 'check_out' ? { pmOut: h } : {}),
         }
         : toRecord(row, false);
+      // The GPS reading of this check-in / check-out goes with it.
+      if (gps && kind === 'check_in') rec.checkinGps = gps;
+      if (gps && kind === 'check_out') rec.checkoutGps = gps;
       // On a locked day the write is marked so the offline layer sends it
       // (the database allows only the lunch times / a first check-out there).
       await api.updateAttendance([rec], isLocked(row) ? { lockedPartial: true } : undefined);
@@ -577,6 +629,8 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
         // Another phone already recorded it: show the saved time.
         setReloadKey((n) => n + 1);
         alert(t(msg.includes('CHECKOUT_DONE') ? 'att.alreadyCheckedOut' : 'att.alreadyCheckedIn'));
+      } else if (msg.includes('GPS_REQUIRED') || msg.includes('GPS_TOO_FAR')) {
+        alert(t(msg.includes('GPS_TOO_FAR') ? 'att.gpsTooFarServer' : 'att.gpsOff'));
       } else if (msg.includes('CHECKIN_CLOSED') || msg.includes('CHECKOUT_CLOSED')) {
         await syncServerClock();
         setTick((n) => n + 1);
@@ -593,6 +647,36 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
     }
   };
 
+  // Check-in / check-out first read the phone's GPS (this turns location on and
+  // asks for permission): with GPS off / not allowed, or farther from the site
+  // than the radius set in Settings, the camera does not open.
+  const openCamera = async (row: AttendanceRow, kind: AttendancePhotoKind) => {
+    unlockSound(); // phones only allow sound that starts from a tap
+    const employeeId = row.employee.id;
+    // A reading from the watcher in the last 10 s is used; else a fresh one.
+    let fix: GpsFix;
+    const recent = lastFixRef.current;
+    if (recent && Date.now() - recent.at < 10_000) {
+      fix = withDistance(recent.fix, site);
+    } else {
+      setGpsWaiting(employeeId);
+      try {
+        fix = withDistance(await readGps(), site);
+      } catch (e) {
+        setGpsState(e === 'denied' ? 'denied' : 'off');
+        alert(t(e === 'denied' ? 'att.gpsDenied' : 'att.gpsOff'));
+        return;
+      } finally {
+        setGpsWaiting(null);
+      }
+    }
+    if (!insideSite(fix, site)) {
+      alert(t('att.gpsTooFar').replace('{d}', String(fix.distM)).replace('{r}', String(site!.radiusM)));
+      return;
+    }
+    setCamera({ employeeId, kind, gps: fix });
+  };
+
   // The buttons work only on today's date; on other dates they show but are off.
   const camButtons = (row: AttendanceRow) => (
     <div className="flex flex-wrap gap-1.5">
@@ -600,14 +684,11 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
         <button
           key={kind}
           className={`btn ${KIND_BTN[kind] ?? ''} !px-2.5 !py-1.5 text-xs whitespace-nowrap disabled:opacity-40`}
-          disabled={camDisabled(row, kind)}
+          disabled={camDisabled(row, kind) || gpsWaiting != null}
           title={camTitle(row, kind)}
-          onClick={() => {
-            unlockSound(); // phones only allow sound that starts from a tap
-            setCamera({ employeeId: row.employee.id, kind });
-          }}
+          onClick={() => openCamera(row, kind)}
         >
-          {KIND_ICON[kind]} {t(KIND_LABEL[kind] as Parameters<typeof t>[0])}
+          {gpsWaiting === row.employee.id ? '📍' : KIND_ICON[kind]} {t(KIND_LABEL[kind] as Parameters<typeof t>[0])}
         </button>
       ))}
     </div>
@@ -943,6 +1024,16 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
         <h3 className="text-sm font-bold text-dark mb-3">
           {t('att.timeEntryTitle')}
         </h3>
+        {isToday && gpsState !== 'ok' && (
+          <div className="flex flex-wrap items-center gap-2 text-sm font-bold rounded-lg px-3 py-2 mb-3 bg-red-50 text-red-700">
+            📍 {t(gpsState === 'denied' ? 'att.gpsDenied' : gpsState === 'checking' ? 'att.gpsChecking' : 'att.gpsOff')}
+            {gpsState !== 'checking' && (
+              <button className="btn ghost !py-1 !px-2 text-xs" onClick={() => { setGpsState('checking'); setGpsRetry((n) => n + 1); }}>
+                {t('att.gpsRetry')}
+              </button>
+            )}
+          </div>
+        )}
         {breakTime && (
           <div className="text-xs rounded-lg px-3 py-2 mb-3 bg-amber-50 text-amber-800">
             ☕ {t('att.breakBanner').replace('{start}', attTimes.lunchStart ?? '12:00').replace('{end}', attTimes.lunchEnd ?? '13:00')}
