@@ -20,6 +20,7 @@ import Login from './screens/Login';
 import Messages from './screens/Messages';
 import WeeklyReport from './screens/WeeklyReport';
 import Trash from './screens/Trash';
+import Crews from './screens/Crews';
 import { useUnreadMessages } from './components/useUnreadMessages';
 import { authApi, useAuth } from './auth';
 import type { Role, Session } from './auth';
@@ -35,6 +36,7 @@ type ScreenKey =
   | 'report'
   | 'extras'
   | 'employees'
+  | 'crews'
   | 'skills'
   | 'tasks'
   | 'units'
@@ -59,6 +61,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'report', icon: '📊', labelKey: 'nav.report' },
   { key: 'extras', icon: '🍱', labelKey: 'nav.extras' },
   { key: 'employees', icon: '👷', labelKey: 'nav.employees' },
+  { key: 'crews', icon: '👥', labelKey: 'nav.crews' },
   { key: 'skills', icon: '🛠', labelKey: 'nav.skills' },
   { key: 'tasks', icon: '📋', labelKey: 'nav.tasks' },
   { key: 'units', icon: '🏢', labelKey: 'nav.units' },
@@ -118,6 +121,7 @@ const SCREEN_TITLES: Record<ScreenKey, TKey> = {
   report: 'nav.report',
   extras: 'nav.extras',
   employees: 'nav.employees',
+  crews: 'nav.crews',
   skills: 'nav.skills',
   tasks: 'nav.tasks',
   units: 'nav.units',
@@ -292,6 +296,8 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
         return <PayExtras period={currentPeriod} />;
       case 'employees':
         return <Employees />;
+      case 'crews':
+        return <Crews />;
       case 'skills':
         return <Skills />;
       case 'tasks':

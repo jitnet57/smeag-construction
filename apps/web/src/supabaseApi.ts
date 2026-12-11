@@ -391,6 +391,25 @@ export const supabaseApi = {
     return (data ?? []).map(toCrew);
   },
 
+  // --- Crew management (Crews screen) ---------------------------------------
+  async createCrew(input: { id: string; name: string; foreman?: string | null }): Promise<void> {
+    const { error } = await sb()
+      .from('crews')
+      .insert({ id: input.id, name: input.name, foreman: input.foreman || null });
+    if (error) throw error;
+  },
+  async updateCrew(id: string, patch: { name: string; foreman?: string | null }): Promise<void> {
+    const { error } = await sb()
+      .from('crews')
+      .update({ name: patch.name, foreman: patch.foreman || null })
+      .eq('id', id);
+    if (error) throw error;
+  },
+  async deleteCrew(id: string): Promise<void> {
+    const { error } = await sb().from('crews').delete().eq('id', id);
+    if (error) throw error;
+  },
+
   // Also opens this week's Friday–Thursday pay period (paid Saturday) the
   // first time anyone loads the app in a new week.
   async getPeriods(): Promise<PayPeriod[]> {

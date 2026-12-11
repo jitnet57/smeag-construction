@@ -469,6 +469,17 @@ interface AttendanceAllCrews {
   getAttendanceAllCrews(period: string): Promise<AttendanceRecord[]>;
 }
 
+// Crew management: Supabase deployment only.
+interface CrewAdmin {
+  canEditCrews: boolean;
+  createCrew(input: { id: string; name: string; foreman?: string | null }): Promise<void>;
+  updateCrew(id: string, patch: { name: string; foreman?: string | null }): Promise<void>;
+  deleteCrew(id: string): Promise<void>;
+}
+const noCrewEdit = async (): Promise<never> => {
+  throw new Error('Crew editing needs the Supabase deployment');
+};
+
 // Trash bin: only the Supabase deployment keeps deleted records
 // (20261215_trash_bin.sql); the other backends delete for good.
 interface TrashBin {
@@ -483,9 +494,13 @@ const noTrash = async (): Promise<never> => {
   throw new Error('The trash bin needs the Supabase deployment');
 };
 
-export const api: typeof baseApi & AttendanceAllCrews & TrashBin = {
+export const api: typeof baseApi & AttendanceAllCrews & TrashBin & CrewAdmin = {
   ...baseApi,
   hasTrash: USE_SUPABASE,
+  canEditCrews: USE_SUPABASE,
+  createCrew: USE_SUPABASE ? supabaseApi.createCrew : noCrewEdit,
+  updateCrew: USE_SUPABASE ? supabaseApi.updateCrew : noCrewEdit,
+  deleteCrew: USE_SUPABASE ? supabaseApi.deleteCrew : noCrewEdit,
   getTrash: USE_SUPABASE ? supabaseApi.getTrash : async () => [],
   restoreTrash: USE_SUPABASE ? supabaseApi.restoreTrash : noTrash,
   purgeTrash: USE_SUPABASE ? supabaseApi.purgeTrash : noTrash,
@@ -539,6 +554,6 @@ export const api: typeof baseApi & AttendanceAllCrews & TrashBin = {
     const others = (await baseApi.getAssignments(date)).filter((a) => !ids.has(a.employeeId));
     return baseApi.saveAssignments(date, [...others, ...own]);
   },
-} as typeof baseApi & AttendanceAllCrews & TrashBin;
+} as typeof baseApi & AttendanceAllCrews & TrashBin & CrewAdmin;
 
 export { USE_MOCK };
