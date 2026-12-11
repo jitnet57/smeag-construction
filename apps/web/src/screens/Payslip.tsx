@@ -72,6 +72,10 @@ function SlipCard({
     );
   };
   const workerNo = emp.idNo?.trim() || '—';
+  // Overtime hours for the period (engine meta, else the OT earnings line).
+  const otHours =
+    slip.meta?.totalOtHours ?? slip.earnings.find((l) => l.key === 'otRegular')?.qty ?? 0;
+  const hrs = (n: number) => `${Math.round(n * 100) / 100}h`;
   const rows = Math.max(slip.earnings.length, slip.deductions.length);
   return (
     <div className={compact ? 'slip slip-compact' : 'slip'}>
@@ -114,6 +118,10 @@ function SlipCard({
             <span>{t('slip.payDate')}</span>
             <b>{period?.payDate}</b>
           </div>
+          <div>
+            <span>{t('slip.otHours')}</span>
+            <b>{hrs(otHours)}</b>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -132,7 +140,12 @@ function SlipCard({
                 const d = slip.deductions[i];
                 return (
                   <tr key={i}>
-                    <td>{e?.label}</td>
+                    <td>
+                      {e?.label}
+                      {e?.key === 'otRegular' && e.qty != null && (
+                        <span style={{ color: 'var(--muted)' }}> ({hrs(e.qty)})</span>
+                      )}
+                    </td>
                     <td className="text-right">{e ? amt(e.amount, e.key) : ''}</td>
                     <td>{d?.label}</td>
                     <td className="text-right">{d ? amt(d.amount, d.key) : ''}</td>

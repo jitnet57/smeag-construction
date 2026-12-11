@@ -845,6 +845,7 @@ const DICT = {
   'slip.dailyRate': { en: 'Daily Rate', ko: '일당' },
   'slip.payPeriod': { en: 'Pay Period', ko: '급여기간' },
   'slip.payDate': { en: 'Pay Date', ko: '지급일' },
+  'slip.otHours': { en: 'OT Hours', ko: '오버타임 시간' },
   'slip.earnings': { en: 'Earnings', ko: '지급 항목 (Earnings)' },
   'slip.amount': { en: 'Amount', ko: '금액' },
   'slip.deductions': { en: 'Deductions', ko: '공제 (Deductions)' },
