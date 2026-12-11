@@ -12,6 +12,10 @@ interface Props {
   periods: PayPeriod[];
   /** Open the OT tab (OT menu) on this pay week, optionally filtered to one worker. */
   onOpenOt?: (period: PayPeriod, search?: string) => void;
+  /** Open the Payslip screen on this pay week with this worker selected. */
+  onOpenPayslip?: (period: PayPeriod, employeeId: string) => void;
+  /** Tell the app which pay week is shown, so Payslip opens on the same week. */
+  onPeriodChange?: (period: PayPeriod) => void;
 }
 
 const ALL_CREWS = '__ALL__';
@@ -23,7 +27,7 @@ function shiftDate(date: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Props) {
+export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOpenPayslip, onPeriodChange }: Props) {
   const { t } = useI18n();
   // The pay week shown here; starts at the app's current period and can be
   // moved week by week (◀ ▶ / arrow keys) or jumped to by typing a date.
@@ -34,6 +38,11 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Pr
   const [dateInput, setDateInput] = useState(initialPeriod?.startDate ?? '');
   useEffect(() => {
     if (period) setDateInput(period.startDate);
+  }, [period]);
+  const onPeriodChangeRef = useRef(onPeriodChange);
+  onPeriodChangeRef.current = onPeriodChange;
+  useEffect(() => {
+    if (period) onPeriodChangeRef.current?.(period);
   }, [period]);
   const periodIdRef = useRef(period?.id);
   periodIdRef.current = period?.id;
@@ -185,25 +194,40 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Pr
       matchesSearch(p)
   );
 
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  // A payslip deduction line's amount (the 'adjustment' credit is stored
+  // negative on the slip; shown positive here like its input column).
+  const dl = (p: PayslipResult, key: string) =>
+    Math.abs(p.deductions.find((x) => x.key === key)?.amount ?? 0);
   // Calculate totals (over the filtered set so they match the visible rows)
   const totals = filteredSlips.reduce(
     (acc, p) => ({
       employees: acc.employees + 1,
       workedDays: acc.workedDays + p.workedDays,
       grossPay: acc.grossPay + p.grossPay,
+      ot: r2(acc.ot + (p.earnings.find((x) => x.key === 'otRegular')?.amount ?? 0)),
+      night: r2(acc.night + (p.earnings.find((x) => x.key === 'nightDifferential')?.amount ?? 0)),
+      specialHol: r2(acc.specialHol + (p.earnings.find((x) => x.key === 'specialHolidayPay')?.amount ?? 0)),
+      legalHol: r2(acc.legalHol + (p.earnings.find((x) => x.key === 'legalHolidayPay')?.amount ?? 0)),
       deductions: acc.deductions + p.totalDeductions,
       netPay: acc.netPay + p.netPay,
-      sss: acc.sss + (empMap.get(p.employeeId)?.sssDeduction ?? 0),
-      phil: acc.phil + (empMap.get(p.employeeId)?.philhealthDeduction ?? 0),
-      pagibig: acc.pagibig + (empMap.get(p.employeeId)?.pagibigDeduction ?? 0),
-      canteen: acc.canteen + (p.deductions.find((x) => x.key === 'canteen')?.amount ?? 0),
-      adjPlus: acc.adjPlus + (empMap.get(p.employeeId)?.adjustment ?? 0),
-      adjMinus: acc.adjMinus + (empMap.get(p.employeeId)?.adjustmentDeduction ?? 0),
+      // read from the payslip's own deduction lines, so the sheet's totals
+      // are exactly what the printed payslips deduct
+      sss: r2(acc.sss + dl(p, 'sssDeduction')),
+      phil: r2(acc.phil + dl(p, 'philhealthDeduction')),
+      pagibig: r2(acc.pagibig + dl(p, 'pagibigDeduction')),
+      canteen: r2(acc.canteen + dl(p, 'canteen')),
+      adjPlus: r2(acc.adjPlus + dl(p, 'adjustment')),
+      adjMinus: r2(acc.adjMinus + dl(p, 'adjustmentDeduction')),
     }),
     {
       employees: 0,
       workedDays: 0,
       grossPay: 0,
+      ot: 0,
+      night: 0,
+      specialHol: 0,
+      legalHol: 0,
       deductions: 0,
       netPay: 0,
       sss: 0,
@@ -248,8 +272,9 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Pr
   const lineRate = (slip: PayslipResult, key: string) =>
     slip.earnings.find((x) => x.key === key)?.rate ?? 0;
 
-  const holidayAmt = (slip: PayslipResult) =>
-    amt(slip, 'e', 'specialHolidayPay') + amt(slip, 'e', 'legalHolidayPay');
+  // Holiday premiums, kept apart: special (non-working) day vs legal (regular) holiday
+  const specialHolAmt = (slip: PayslipResult) => amt(slip, 'e', 'specialHolidayPay');
+  const legalHolAmt = (slip: PayslipResult) => amt(slip, 'e', 'legalHolidayPay');
 
   const handleExport = () => {
     const header = [
@@ -261,7 +286,8 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Pr
       t('pay.thBasic'),
       'OT',
       'Night',
-      'Holiday',
+      'Special Holiday',
+      'Legal Holiday',
       'Incentive/day',
       'Incentive',
       'Gross',
@@ -284,16 +310,17 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Pr
         amt(slip, 'e', 'basic'),
         amt(slip, 'e', 'otRegular'),
         amt(slip, 'e', 'nightDifferential'),
-        holidayAmt(slip),
+        specialHolAmt(slip),
+        legalHolAmt(slip),
         lineRate(slip, 'incentive'),
         amt(slip, 'e', 'incentive'),
         slip.grossPay,
-        e?.sssDeduction ?? 0,
-        e?.philhealthDeduction ?? 0,
-        e?.pagibigDeduction ?? 0,
-        amt(slip, 'd', 'canteen'),
-        e?.adjustment ?? 0,
-        e?.adjustmentDeduction ?? 0,
+        dl(slip, 'sssDeduction'),
+        dl(slip, 'philhealthDeduction'),
+        dl(slip, 'pagibigDeduction'),
+        dl(slip, 'canteen'),
+        dl(slip, 'adjustment'),
+        dl(slip, 'adjustmentDeduction'),
         slip.netPay,
       ];
     });
@@ -304,9 +331,10 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Pr
       totals.workedDays,
       '',
       '',
-      '',
-      '',
-      '',
+      totals.ot,
+      totals.night,
+      totals.specialHol,
+      totals.legalHol,
       '',
       '',
       totals.grossPay,
@@ -455,6 +483,20 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Pr
                   <div className="min-w-0">
                     <div className="font-bold text-sm text-dark truncate">
                       {idx + 1}. {emp?.name ?? slip.employeeId}
+                      {onOpenPayslip && period && payslips.length > 0 && (
+                        <button
+                          type="button"
+                          className="ml-1.5 text-xs text-primary"
+                          onClick={(e) => {
+                            e.stopPropagation(); // not the card's detail modal
+                            onOpenPayslip(period, slip.employeeId);
+                          }}
+                          title={t('pay.openPayslip')}
+                          aria-label={t('pay.openPayslip')}
+                        >
+                          🧾
+                        </button>
+                      )}
                     </div>
                     <div className="text-xs text-muted truncate">
                       {emp?.position ?? 'SKILLED'} · {t('pay.thDailyRate')} ₱{(lineRate(slip, 'basic') || (emp?.ratePerDay ?? 0)).toLocaleString()} · {t('pay.thIncentiveRate')} ₱{lineRate(slip, 'incentive').toLocaleString()}
@@ -501,7 +543,8 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Pr
                   )}
                 </th>
                 <th className="text-right">{t('pay.thNight')}</th>
-                <th className="text-right">{t('pay.thHoliday')}</th>
+                <th className="text-right">{t('pay.thSpecialHol')}</th>
+                <th className="text-right">{t('pay.thLegalHol')}</th>
                 <th className="text-right">{t('pay.thIncentiveRate')}</th>
                 <th className="text-right">{t('pay.thIncentive')}</th>
                 <th className="text-right">{t('pay.thGross')}</th>
@@ -526,7 +569,22 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Pr
                   }}
                 >
                   <td>{idx + 1}</td>
-                  <td className="freeze-col">{empMap.get(slip.employeeId)?.name ?? slip.employeeId}</td>
+                  <td className="freeze-col">
+                    {empMap.get(slip.employeeId)?.name ?? slip.employeeId}
+                    {onOpenPayslip && period && payslips.length > 0 && (
+                      <button
+                        type="button"
+                        className="ml-1.5 text-xs text-primary underline decoration-dotted hover:font-bold"
+                        onClick={(e) => {
+                          e.stopPropagation(); // not the row's detail modal
+                          onOpenPayslip(period, slip.employeeId);
+                        }}
+                        title={t('pay.openPayslip')}
+                      >
+                        🧾
+                      </button>
+                    )}
+                  </td>
                   <td>{empMap.get(slip.employeeId)?.position ?? 'SKILLED'}</td>
                   <td className="text-center">{slip.workedDays}</td>
                   <td className="text-right">
@@ -556,7 +614,10 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Pr
                     {amt(slip, 'e', 'nightDifferential').toLocaleString()}
                   </td>
                   <td className="text-right">
-                    {holidayAmt(slip).toLocaleString()}
+                    {specialHolAmt(slip).toLocaleString()}
+                  </td>
+                  <td className="text-right">
+                    {legalHolAmt(slip).toLocaleString()}
                   </td>
                   <td className="text-right">{lineRate(slip, 'incentive').toLocaleString()}</td>
                   <td className="text-right">
@@ -652,7 +713,12 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Pr
                 </tr>
               ))}
               <tr className="totrow">
-                <td colSpan={11}>{t('pay.total')} ({totals.employees}{t('pay.totalUnit')})</td>
+                <td colSpan={6}>{t('pay.total')} ({totals.employees}{t('pay.totalUnit')})</td>
+                <td className="text-right">₱ {totals.ot.toLocaleString()}</td>
+                <td className="text-right">₱ {totals.night.toLocaleString()}</td>
+                <td className="text-right">₱ {totals.specialHol.toLocaleString()}</td>
+                <td className="text-right">₱ {totals.legalHol.toLocaleString()}</td>
+                <td colSpan={2}></td>
                 <td className="text-right">₱ {totals.grossPay.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.sss.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.phil.toLocaleString()}</td>

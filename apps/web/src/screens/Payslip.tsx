@@ -1,14 +1,19 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import type { PayPeriod, Employee, PayslipResult } from '@brightem/shared';
+import type { PayPeriod, Employee, PayslipLine, PayslipResult } from '@brightem/shared';
 import { weeklyPeriodFor } from '@brightem/shared';
 import { api } from '../api';
+import { onDataChanged } from '../offline';
 import { useI18n } from '../i18n';
 import PayrollDetailModal from '../components/PayrollDetailModal';
 
 interface Props {
   period: PayPeriod | null;
   periods: PayPeriod[];
+  /** Tell the app which pay week is shown, so Payroll opens on the same week. */
+  onPeriodChange?: (period: PayPeriod) => void;
+  /** Open with this worker selected (from the Payroll sheet). */
+  initialEmployeeId?: string | null;
 }
 
 const ALL_CREWS = '__ALL__';
@@ -76,7 +81,23 @@ function SlipCard({
   const otHours =
     slip.meta?.totalOtHours ?? slip.earnings.find((l) => l.key === 'otRegular')?.qty ?? 0;
   const hrs = (n: number) => `${Math.round(n * 100) / 100}h`;
-  const rows = Math.max(slip.earnings.length, slip.deductions.length);
+  // OT and both holiday lines always appear on the slip (₱0 when none), in
+  // the engine's order, so workers can see each one.
+  const ALWAYS: Record<string, string> = {
+    otRegular: 'OT on Reg Day',
+    specialHolidayPay: 'Special Holiday Pay',
+    legalHolidayPay: 'Legal Holiday Pay',
+  };
+  const ORDER = ['basic', 'otRegular', 'incentive', 'drdPay', 'specialHolidayPay', 'legalHolidayPay', 'nightDifferential', 'absentLwop', 'lateUndertime'];
+  const earnings: PayslipLine[] = [];
+  for (const key of ORDER) {
+    const line = slip.earnings.find((l) => l.key === key);
+    if (line) earnings.push(line);
+    else if (ALWAYS[key]) earnings.push({ key, label: ALWAYS[key], qty: 0, amount: 0 });
+  }
+  for (const l of slip.earnings) if (!ORDER.includes(l.key)) earnings.push(l);
+  const days = (n: number) => `${Math.round(n * 100) / 100}${t('slip.daysUnit')}`;
+  const rows = Math.max(earnings.length, slip.deductions.length);
   return (
     <div className={compact ? 'slip slip-compact' : 'slip'}>
       <div className="slip-header">
@@ -106,7 +127,7 @@ function SlipCard({
           </div>
           <div>
             <span>{t('slip.dailyRate')}</span>
-            <b>₱ {emp.ratePerDay}</b>
+            <b>₱ {(slip.earnings.find((l) => l.key === 'basic')?.rate || emp.ratePerDay).toLocaleString()}</b>
           </div>
           <div>
             <span>{t('slip.payPeriod')}</span>
@@ -136,7 +157,7 @@ function SlipCard({
             </thead>
             <tbody>
               {Array.from({ length: rows }, (_, i) => {
-                const e = slip.earnings[i];
+                const e = earnings[i];
                 const d = slip.deductions[i];
                 return (
                   <tr key={i}>
@@ -144,6 +165,9 @@ function SlipCard({
                       {e?.label}
                       {e?.key === 'otRegular' && e.qty != null && (
                         <span style={{ color: 'var(--muted)' }}> ({hrs(e.qty)})</span>
+                      )}
+                      {(e?.key === 'specialHolidayPay' || e?.key === 'legalHolidayPay') && e.qty != null && (
+                        <span style={{ color: 'var(--muted)' }}> ({days(e.qty)})</span>
                       )}
                     </td>
                     <td className="text-right">{e ? amt(e.amount, e.key) : ''}</td>
@@ -177,7 +201,7 @@ function SlipCard({
   );
 }
 
-export default function Payslip({ period: initialPeriod, periods }: Props) {
+export default function Payslip({ period: initialPeriod, periods, onPeriodChange, initialEmployeeId }: Props) {
   const { t } = useI18n();
   // The pay week shown here; starts at the app's current period and can be
   // moved week by week (◀ ▶ / arrow keys), reset to this week, or jumped to
@@ -189,6 +213,11 @@ export default function Payslip({ period: initialPeriod, periods }: Props) {
   const [dateInput, setDateInput] = useState(initialPeriod?.startDate ?? '');
   useEffect(() => {
     if (period) setDateInput(period.startDate);
+  }, [period]);
+  const onPeriodChangeRef = useRef(onPeriodChange);
+  onPeriodChangeRef.current = onPeriodChange;
+  useEffect(() => {
+    if (period) onPeriodChangeRef.current?.(period);
   }, [period]);
 
   // Go to the Friday–Thursday pay week containing `date`. Uses the stored
@@ -273,12 +302,25 @@ export default function Payslip({ period: initialPeriod, periods }: Props) {
     };
   }, [printSlips]);
 
+  // Every worker, archived ones included: a worker archived later still has
+  // a payslip for the weeks they worked (same rule as the Payroll sheet).
+  const [allEmployees, setAllEmployees] = useState<Employee[]>([]);
   useEffect(() => {
-    api.getEmployees().then((data) => {
-      setEmployees(data);
-      if (data.length > 0) setSelectedIds([data[0].id]);
-    });
+    api.getAllEmployees().then(setAllEmployees).catch(() => undefined);
   }, []);
+  // The workers listed here are exactly the Payroll sheet's rows for the week.
+  useEffect(() => {
+    const ids = new Set(Object.keys(slips));
+    setEmployees(allEmployees.filter((e) => ids.has(e.id)));
+  }, [allEmployees, slips]);
+  // First load: pick the worker sent from Payroll, else the first one.
+  const pickedRef = useRef(false);
+  useEffect(() => {
+    if (pickedRef.current || !employees.length) return;
+    pickedRef.current = true;
+    const want = initialEmployeeId && employees.find((e) => e.id === initialEmployeeId);
+    setSelectedIds([want ? want.id : employees[0].id]);
+  }, [employees, initialEmployeeId]);
 
   // Crew list for the filter dropdown.
   const crewCounts = new Map<string, number>();
@@ -315,44 +357,41 @@ export default function Payslip({ period: initialPeriod, periods }: Props) {
 
   // Changing the crew filter keeps only workers of that crew selected.
   useEffect(() => {
-    if (selectedCrew === ALL_CREWS) return;
+    if (selectedCrew === ALL_CREWS || !employees.length) return; // not while a week reloads
     setSelectedIds((prev) =>
       prev.filter((id) => employees.find((e) => e.id === id)?.crewId === selectedCrew)
     );
   }, [selectedCrew, employees]);
 
-  // Payslips are per period: reset the cache when the period changes.
-  const requestedRef = useRef<Set<string>>(new Set());
+  // Payslips for the whole week come from the same call as the Payroll sheet
+  // (api.getPayroll), so both screens always show the same numbers. Reloaded
+  // when the week changes and whenever data may have changed (sync, focus,
+  // every 30 s), so edits made in Payroll / OT / Attendance show up here.
   const periodIdRef = useRef(period?.id);
   periodIdRef.current = period?.id;
+  const [loading, setLoading] = useState(false);
+  const loadSlips = useCallback(async () => {
+    if (!period) return;
+    const periodId = period.id;
+    const rows = await api.getPayroll(periodId);
+    if (periodIdRef.current !== periodId) return; // moved to another week meanwhile
+    const next: Record<string, PayslipResult> = {};
+    rows.forEach((r) => (next[r.employeeId] = r));
+    setSlips(next);
+  }, [period]);
   useEffect(() => {
     setSlips({});
-    requestedRef.current = new Set();
-  }, [period?.id]);
-
-  // Fetch payslips for selected workers not loaded yet.
+    setLoading(true);
+    loadSlips()
+      .catch(() => undefined)
+      .finally(() => setLoading(false));
+  }, [loadSlips]);
   useEffect(() => {
     if (!period) return;
-    const missing = selectedIds.filter((id) => !requestedRef.current.has(id));
-    if (!missing.length) return;
-    missing.forEach((id) => requestedRef.current.add(id));
-    const periodId = period.id;
-    Promise.all(
-      missing.map((id) =>
-        api
-          .getPayslip(id, periodId)
-          .then((s) => [id, s] as const)
-          .catch(() => null)
-      )
-    ).then((res) => {
-      if (periodIdRef.current !== periodId) return; // period changed meanwhile
-      const add: Record<string, PayslipResult> = {};
-      res.forEach((r) => {
-        if (r) add[r[0]] = r[1];
-      });
-      if (Object.keys(add).length) setSlips((prev) => ({ ...prev, ...add }));
+    return onDataChanged(() => {
+      loadSlips().catch(() => undefined);
     });
-  }, [selectedIds, period]);
+  }, [period, loadSlips]);
 
   const loadedSelected: PrintItem[] = selectedEmployees
     .filter((e) => slips[e.id])
@@ -366,6 +405,7 @@ export default function Payslip({ period: initialPeriod, periods }: Props) {
     if (!period || batchLoading) return;
     setBatchLoading(true);
     try {
+      // fresh numbers for printing
       const rows = await api.getPayroll(period.id);
       const byId = new Map(rows.map((r) => [r.employeeId, r]));
       const items = visibleEmployees
@@ -509,7 +549,9 @@ export default function Payslip({ period: initialPeriod, periods }: Props) {
       </div>
 
       {/* Payslip cards (screen) — one per selected worker */}
-      {selectedEmployees.length === 0 ? (
+      {loading && Object.keys(slips).length === 0 ? (
+        <div className="text-sm py-10 text-center" style={{ color: 'var(--muted)' }}>…</div>
+      ) : selectedEmployees.length === 0 ? (
         <div className="text-sm py-10 text-center" style={{ color: 'var(--muted)' }}>
           {t('slip.noneSelected')}
         </div>
