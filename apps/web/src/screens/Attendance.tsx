@@ -76,6 +76,8 @@ function manilaClock(iso: string): string {
 
 interface Props {
   period: PayPeriod | null;
+  /** Every pay period: the one before `period` is listed too (last week). */
+  periods?: PayPeriod[];
   /** Switch to the pay period that holds today (when the shown one does not). */
   onToday?: () => void;
 }
@@ -149,7 +151,7 @@ interface AttendanceRow {
   statusType: 'ok' | 'half' | 'abs';
 }
 
-export default function Attendance({ period, onToday }: Props) {
+export default function Attendance({ period, periods = [], onToday }: Props) {
   const { t } = useI18n();
   const { session } = useAuth();
   // Every account may pick any crew here (team leaders can check in workers of
@@ -201,7 +203,22 @@ export default function Attendance({ period, onToday }: Props) {
 
   // All dates within the current pay period; select today when it is in the
   // period, else the last day.
-  const periodDates = buildDateList(period?.startDate, period?.endDate);
+  // The week before the current pay period is listed too, so last week's
+  // attendance can still be looked up and corrected.
+  const prevPeriod = period
+    ? periods
+        .filter((p) => p.endDate < period.startDate)
+        .sort((a, b) => b.endDate.localeCompare(a.endDate))[0] ?? null
+    : null;
+  const periodDates = [
+    ...(prevPeriod ? buildDateList(prevPeriod.startDate, prevPeriod.endDate) : []),
+    ...buildDateList(period?.startDate, period?.endDate),
+  ];
+  // The pay period whose records hold the selected date.
+  const loadPeriod =
+    prevPeriod && selectedDate >= prevPeriod.startDate && selectedDate <= prevPeriod.endDate
+      ? prevPeriod
+      : period;
   useEffect(() => {
     if (!periodDates.length) return;
     const today = manilaNow().date;
@@ -214,8 +231,8 @@ export default function Attendance({ period, onToday }: Props) {
 
   useEffect(() => {
     // Load attendance records
-    if (period) {
-      api.getAttendanceAllCrews(period.id).then((records) => {
+    if (loadPeriod) {
+      api.getAttendanceAllCrews(loadPeriod.id).then((records) => {
         const newRows = employees.map((emp) => {
           const rec = records.find(
             (r) => r.employeeId === emp.id && r.date === selectedDate
@@ -244,7 +261,7 @@ export default function Attendance({ period, onToday }: Props) {
         setRows(newRows);
       });
     }
-  }, [employees, period, selectedDate, t, reloadKey]);
+  }, [employees, loadPeriod?.id, selectedDate, t, reloadKey]);
 
   // Pick up attendance uploaded by other devices (or this one coming back
   // online) without a manual reload — unless there are unsaved edits.

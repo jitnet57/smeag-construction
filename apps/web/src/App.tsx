@@ -297,6 +297,7 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
         return (
           <Attendance
             period={currentPeriod}
+            periods={periods}
             onToday={() => {
               const today = manilaNow().date;
               const p = periods.find((x) => x.startDate <= today && today <= x.endDate);
