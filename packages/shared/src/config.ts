@@ -62,10 +62,17 @@ export function hhmmToHour(s: string): number {
   return h + m / 60;
 }
 
+/** Hours after the check-out time a worker must stay for the checkout OT to count (16:00 → 17:00). */
+export const CHECKOUT_OT_MIN_HOURS = 1;
+/** Checkout OT covers at most this many hours after the check-out time (16:00 → 18:00). */
+export const CHECKOUT_OT_MAX_HOURS = 2;
+
 /**
- * Overtime hours earned by a worker's own check-out (PM OUT) time: the time
- * past the configured check-out hour, rounded down to whole half-hours
- * (17:10 → 0, 18:40 → 1.5). Null when the worker has no check-out.
+ * Overtime hours earned by a worker's own leaving time: when the worker
+ * leaves at least an hour after the configured check-out time, the time from
+ * the check-out time up to the leaving time counts, at most 2 hours, rounded
+ * down to whole half-hours. With check-out 16:00: 16:50 → 0, 17:00 → 1,
+ * 17:40 → 1.5, 18:00 or later → 2. Null when the worker has no leaving time.
  */
 export function otFromCheckout(
   pmOut: number | null | undefined,
@@ -74,8 +81,24 @@ export function otFromCheckout(
 ): number | null {
   if (pmOut == null || !Number.isFinite(pmOut)) return null;
   const over = pmOut - hhmmToHour(attendanceTimesOf(config, date).checkOut);
-  // small epsilon so 18:30 stored as 18.4999… still counts as 1.5 h
-  return over > 0 ? Math.min(24, Math.floor(over * 2 + 1e-6) / 2) : 0;
+  // small epsilon so 17:00 stored as 16.9999… still counts
+  if (over < CHECKOUT_OT_MIN_HOURS - 1e-6) return 0;
+  return Math.floor(Math.min(over, CHECKOUT_OT_MAX_HOURS) * 2 + 1e-6) / 2;
+}
+
+/**
+ * The time a worker left the site: the check-out (PM OUT), or a later
+ * "Overtime out" pressed without an "Overtime in" (workers who stay after
+ * hours often press only Overtime out instead of Check-out).
+ */
+export function leavingTimeOf(
+  record: Pick<AttendanceRecord, "pmOut" | "otIn" | "otOut">
+): number | null {
+  const ok = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
+  const outs: number[] = [];
+  if (ok(record.pmOut)) outs.push(record.pmOut);
+  if (!ok(record.otIn) && ok(record.otOut)) outs.push(record.otOut);
+  return outs.length ? Math.max(...outs) : null;
 }
 
 // Whole half-hours (1.74 → 1.5); epsilon so 18:30 stored as 18.4999… counts.
@@ -84,6 +107,12 @@ const halfHours = (h: number) => (h > 0 ? Math.min(24, Math.floor(h * 2 + 1e-6) 
 /** Length of a camera in → out span in hours; out before in means past midnight. */
 function spanHours(start: number, end: number): number {
   return end >= start ? end - start : end + 24 - start;
+}
+
+/** Hours of the span start → end (may cross midnight) inside [from, to] of the same day. */
+function overlapHours(start: number, end: number, from: number, to: number): number {
+  const e = start + spanHours(start, end);
+  return Math.max(0, Math.min(e, to) - Math.max(start, from));
 }
 
 /** Hours of the span start → end (decimal hours, may cross midnight) inside the night window. */
@@ -114,9 +143,11 @@ export function nightPaidAsOvertime(
 /**
  * Overtime and night-differential hours of one attendance day, from the
  * camera times and Settings:
- *   OT    = the larger of (check-out past the check-out time) and
- *           (Overtime in → out), plus Night shift in → out when night shift is
- *           paid as overtime; each part rounded down to whole half-hours.
+ *   OT    = checkout OT (leaving at least 1 h after the check-out time pays
+ *           check-out → leaving time, at most 2 h; see otFromCheckout)
+ *           + the part of Overtime in → out outside that checkout OT
+ *           + Night shift in → out when night shift is paid as overtime;
+ *           each part rounded down to whole half-hours.
  *   night = the part of Overtime in → out and Night shift in → out inside the
  *           night window, rounded down to half-hours.
  * A field is null when the day has no times to judge it by (keep the stored value).
@@ -126,15 +157,23 @@ export function otNightHoursOf(
   config: Pick<PayrollConfig, "attendanceTimes" | "attendanceSchedules" | "nightDifferential"> | null | undefined
 ): { otHours: number | null; nightHours: number | null } {
   const ok = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
-  const fromCheckout = otFromCheckout(record.pmOut, config, record.date);
+  const fromCheckout = otFromCheckout(leavingTimeOf(record), config, record.date);
   const otSpan = ok(record.otIn) && ok(record.otOut) ? [record.otIn, record.otOut] : null;
   const nightSpan = ok(record.nightIn) && ok(record.nightOut) ? [record.nightIn, record.nightOut] : null;
 
   let otHours: number | null = null;
   if (fromCheckout != null || otSpan || nightSpan) {
-    const ot = Math.max(fromCheckout ?? 0, otSpan ? halfHours(spanHours(otSpan[0], otSpan[1])) : 0);
+    let spanOt = 0;
+    if (otSpan) {
+      // the checkout OT already pays check-out → check-out + fromCheckout
+      const start = hhmmToHour(attendanceTimesOf(config, record.date).checkOut);
+      const covered = fromCheckout
+        ? overlapHours(otSpan[0], otSpan[1], start, start + fromCheckout)
+        : 0;
+      spanOt = halfHours(spanHours(otSpan[0], otSpan[1]) - covered);
+    }
     const night = nightSpan && nightPaidAsOvertime(config) ? halfHours(spanHours(nightSpan[0], nightSpan[1])) : 0;
-    otHours = Math.min(24, ot + night);
+    otHours = Math.min(24, (fromCheckout ?? 0) + spanOt + night);
   }
 
   let nightHours: number | null = null;
