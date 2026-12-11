@@ -5,7 +5,7 @@ import type {
   PayslipResult,
   EmployeeDeductions,
 } from "@brightem/shared";
-import { earlyOutBreakHours, lateHoursCharged, lateMinutesOf } from "@brightem/shared";
+import { earlyOutBreakHours, lateHoursCharged, lateMinutesOf, otHourlyRateOf } from "@brightem/shared";
 import { computeContribution } from "./contributions.js";
 
 /**
@@ -152,15 +152,15 @@ export function calcPayslip(input: PayrollCalcInput): PayslipResult {
   });
 
   // 2. OT ON REGULAR DAY
-  const otRegularAmount = round2(
-    totalOtHours * hourlyRate * config.overtime.regularDay
-  );
+  // Flat ₱ per OT hour from Settings (default 90.93), same for every worker.
+  const otHourly = otHourlyRateOf(config);
+  const otRegularAmount = round2(totalOtHours * otHourly);
   if (otRegularAmount !== 0) {
     earnings.push({
       key: "otRegular",
       label: "OT on Reg Day",
       qty: totalOtHours,
-      rate: hourlyRate * config.overtime.regularDay,
+      rate: otHourly,
       amount: otRegularAmount,
     });
   }

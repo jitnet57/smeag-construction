@@ -325,6 +325,15 @@ export function employeeFieldsOf(
 // engine is hardcoded — it all reads from this object.
 // ============================================================================
 
+/** Default Regular OT pay: ₱ per OT hour, the same for every worker. */
+export const DEFAULT_OT_HOURLY_RATE = 90.93;
+
+/** ₱ paid per Regular OT hour (Settings → Regular OT ₱/hr; default 90.93). */
+export function otHourlyRateOf(config: Pick<PayrollConfig, "overtime"> | null | undefined): number {
+  const v = config?.overtime?.regularHourlyRate;
+  return v != null && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : DEFAULT_OT_HOURLY_RATE;
+}
+
 export const DEFAULT_CONFIG: PayrollConfig = {
   currency: "PHP",
   // Global fallback incentive; the sheet uses a PER-EMPLOYEE rate (col AS:
@@ -336,7 +345,8 @@ export const DEFAULT_CONFIG: PayrollConfig = {
   overtime: {
     // Sheet formulas: X = hrs × rate/8 × 1.25 ; R = rate × DRDdays × 0.30 ;
     // T = rate × specHolDays × 0.30 ; V = rate × legalHolDays × 1.00
-    regularDay: 1.25,     // OT hourly multiplier on ordinary day (+25%)
+    regularDay: 1.25,     // legacy, no longer used (OT pays regularHourlyRate)
+    regularHourlyRate: DEFAULT_OT_HOURLY_RATE, // ₱ per OT hour, flat for everyone
     restDay: 0.30,        // DRD (rest day worked) day premium (+30% of daily rate)
     specialHoliday: 0.30, // special holiday day premium (+30% of daily rate)
     legalHoliday: 1.0,    // legal holiday day pay (100% of daily rate)

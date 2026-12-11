@@ -10,6 +10,7 @@ import {
   attendanceTimesOf,
   canteenCycleOf,
   canteenWindowFor,
+  otHourlyRateOf,
   otNightHoursOf,
   PH_HOLIDAYS,
   weeklyPeriodFor,
@@ -405,8 +406,7 @@ export default function PayExtras({
           <tbody>
             {shown.map((e, i) => {
               const total = rowTotal(f, e.id, days);
-              const otMul = config?.overtime.regularDay ?? 1.25;
-              const hrsPerDay = config?.standardHoursPerDay ?? 8;
+              const otRate = otHourlyRateOf(config);
               return (
                 <tr key={e.id}>
                   <td>{i + 1}</td>
@@ -483,7 +483,7 @@ export default function PayExtras({
                   <td className="text-right font-bold">{total ? money(total) : ''}</td>
                   {f === 'otHours' && (
                     <td className="text-right">
-                      {total ? money((e.ratePerDay / hrsPerDay) * total * otMul) : ''}
+                      {total ? money(total * otRate) : ''}
                     </td>
                   )}
                 </tr>
@@ -771,8 +771,8 @@ export default function PayExtras({
           </h3>
           <p className="text-xs text-muted mb-3">
             {L(
-              `OT is set from each worker's own check-out time: hours past ${checkOutAt}, in half-hour steps (grey = from check-out; hover a cell to see the time). A value typed here replaces it for that day. OT pay = daily rate ÷ ${config?.standardHoursPerDay ?? 8} × hours × ${config?.overtime.regularDay ?? 1.25}.`,
-              `OT는 인부별 퇴근(PM OUT) 시각으로 자동 책정됩니다: ${checkOutAt} 이후 근무시간, 30분 단위 내림(회색 = 퇴근시각 기준값, 칸에 마우스를 올리면 퇴근시각 표시). 직접 입력하면 그날 값을 대체합니다. OT 수당 = 일당 ÷ ${config?.standardHoursPerDay ?? 8} × 시간 × ${config?.overtime.regularDay ?? 1.25}.`
+              `OT is set from each worker's own check-out time: hours past ${checkOutAt}, in half-hour steps (grey = from check-out; hover a cell to see the time). A value typed here replaces it for that day. OT pay = hours × ₱${otHourlyRateOf(config)} per hour (Settings).`,
+              `OT는 인부별 퇴근(PM OUT) 시각으로 자동 책정됩니다: ${checkOutAt} 이후 근무시간, 30분 단위 내림(회색 = 퇴근시각 기준값, 칸에 마우스를 올리면 퇴근시각 표시). 직접 입력하면 그날 값을 대체합니다. OT 수당 = 시간 × 시간당 ₱${otHourlyRateOf(config)} (설정).`
             )}
           </p>
           {grid('otHours', days)}

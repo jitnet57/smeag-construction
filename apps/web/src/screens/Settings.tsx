@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import {
   DEFAULT_EMPLOYEE_FIELDS,
+  DEFAULT_OT_HOURLY_RATE,
   DEFAULT_SKILLS,
+  otHourlyRateOf,
   FOREMAN_TEAM_KEY,
   attendanceTimesOf,
   attendanceSchedulesOf,
@@ -286,10 +288,12 @@ export default function Settings() {
                   <input
                     type="number"
                     step="0.01"
-                    value={config.overtime.regularDay}
-                    onChange={(e) => handleOvertimeChange('regularDay', parseFloat(e.target.value))}
-                    className="border border-line rounded px-2 py-1 w-20 text-center"
+                    min="0"
+                    value={Number.isNaN(config.overtime.regularHourlyRate) ? '' : config.overtime.regularHourlyRate ?? DEFAULT_OT_HOURLY_RATE}
+                    onChange={(e) => handleOvertimeChange('regularHourlyRate', parseFloat(e.target.value))}
+                    className="border border-line rounded px-2 py-1 w-24 text-center"
                   />
+                  <span className="ml-1 text-xs text-gray-500">₱/hr</span>
                 </td>
                 <td>{t('set.regularOtCond')}</td>
               </tr>
@@ -530,7 +534,7 @@ export default function Settings() {
                 <tbody>
                   <tr>
                     <td>{t('set.otCount')}</td>
-                    <td className="text-center whitespace-nowrap">× {config.overtime.regularDay}</td>
+                    <td className="text-center whitespace-nowrap">₱{otHourlyRateOf(config)}/hr</td>
                     <td>{t('set.otCountCond')}</td>
                   </tr>
                   <tr>

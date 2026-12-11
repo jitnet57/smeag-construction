@@ -117,7 +117,9 @@ export interface OvertimeMultipliers {
   // Mirrors the BRIGHTEM payroll sheet (cols R/T/V/X). regularDay is an HOURLY
   // OT multiplier; restDay/specialHoliday/legalHoliday are DAY-based premium
   // multipliers applied to the daily rate × number of such days.
-  regularDay: number;      // OT hourly multiplier on ordinary day  (sheet X: 1.25)
+  regularDay: number;      // legacy, no longer used — OT pays regularHourlyRate
+  /** Regular OT pay in ₱ per OT hour, the same for every worker (default 90.93). */
+  regularHourlyRate?: number;
   restDay: number;         // DRD day premium (rate × DRD days × x)  (sheet R: 0.30)
   specialHoliday: number;  // special holiday day premium            (sheet T: 0.30)
   legalHoliday: number;    // legal holiday day multiplier           (sheet V: 1.00)
