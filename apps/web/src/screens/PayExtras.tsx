@@ -125,7 +125,17 @@ const localToday = () => {
   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
 };
 
-export default function PayExtras({ period }: { period: PayPeriod | null }) {
+export default function PayExtras({
+  period,
+  jump,
+  onBack,
+}: {
+  period: PayPeriod | null;
+  /** Opened from Payroll's OT: start on the OT tab, this range, this search. */
+  jump?: { from: string; to: string; search?: string };
+  /** Shown as "Back to Payroll" when opened from Payroll. */
+  onBack?: () => void;
+}) {
   const { lang } = useI18n();
   const L = (en: string, ko: string) => (lang === 'ko' ? ko : en);
 
@@ -141,7 +151,7 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
   const [openCell, setOpenCell] = useState<{ emp: Employee; date: string } | null>(null);
   const [addAmt, setAddAmt] = useState('');
   const [crew, setCrew] = useState(ALL);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(jump?.search ?? '');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -154,7 +164,9 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
   // Date range shown on each tab: OT / Holidays default to the current pay
   // week, Canteen to its deduction cycle. Start and end can be typed, and
   // ◀ ▶ (or ← →) shift the whole range a week.
-  const [ranges, setRanges] = useState<Partial<Record<Tab, Range>>>({});
+  const [ranges, setRanges] = useState<Partial<Record<Tab, Range>>>(() =>
+    jump ? { ot: { from: jump.from, to: jump.to } } : {}
+  );
   const defaultRange = useCallback(
     (t: Tab, at?: string): Range | null => {
       if (t === 'canteen') {
@@ -697,6 +709,18 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
   return (
     <div className="w-full">
       <div className="flex gap-2 flex-wrap mb-3.5">
+        {onBack && (
+          <button
+            type="button"
+            className="btn gray"
+            onClick={async () => {
+              if (!(await okToLeave())) return;
+              onBack();
+            }}
+          >
+            ← {L('Back to Payroll', 'Payroll로 돌아가기')}
+          </button>
+        )}
         {tabBtn('ot', L('Overtime', '초과근무 (OT)'))}
         {tabBtn('canteen', L('Canteen', '식당 (Canteen)'))}
         {tabBtn('holidays', L('Holidays', '휴일 (Holidays)'))}

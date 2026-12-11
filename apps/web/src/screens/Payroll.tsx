@@ -10,6 +10,8 @@ import PayrollDetailModal from '../components/PayrollDetailModal';
 interface Props {
   period: PayPeriod | null;
   periods: PayPeriod[];
+  /** Open the OT tab (OT menu) on this pay week, optionally filtered to one worker. */
+  onOpenOt?: (period: PayPeriod, search?: string) => void;
 }
 
 const ALL_CREWS = '__ALL__';
@@ -21,7 +23,7 @@ function shiftDate(date: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export default function Payroll({ period: initialPeriod, periods }: Props) {
+export default function Payroll({ period: initialPeriod, periods, onOpenOt }: Props) {
   const { t } = useI18n();
   // The pay week shown here; starts at the app's current period and can be
   // moved week by week (◀ ▶ / arrow keys) or jumped to by typing a date.
@@ -83,6 +85,7 @@ export default function Payroll({ period: initialPeriod, periods }: Props) {
   const [payslips, setPayslips] = useState<PayslipResult[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedCrew, setSelectedCrew] = useState(ALL_CREWS);
+  const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   // In-progress text for the inline-editable standing fields (canteen debt /
   // adjustment / adjustment deduction), keyed by `${employeeId}:${field}`.
@@ -166,11 +169,21 @@ export default function Payroll({ period: initialPeriod, periods }: Props) {
     .map(([id, count]) => ({ id, count }))
     .sort((a, b) => b.count - a.count);
 
-  // Apply the crew filter to the payslips actually shown
-  const filteredSlips =
-    selectedCrew === ALL_CREWS
-      ? payslips
-      : payslips.filter((p) => empMap.get(p.employeeId)?.crewId === selectedCrew);
+  // Apply the crew filter and the search box to the payslips actually shown.
+  // Search matches name, nickname, ID no., position or crew.
+  const q = search.trim().toLowerCase();
+  const matchesSearch = (p: PayslipResult) => {
+    if (!q) return true;
+    const e = empMap.get(p.employeeId);
+    return [e?.name, e?.nickname, e?.idNo, e?.position, e?.crewId, p.employeeId].some((v) =>
+      (v ?? '').toString().toLowerCase().includes(q)
+    );
+  };
+  const filteredSlips = payslips.filter(
+    (p) =>
+      (selectedCrew === ALL_CREWS || empMap.get(p.employeeId)?.crewId === selectedCrew) &&
+      matchesSearch(p)
+  );
 
   // Calculate totals (over the filtered set so they match the visible rows)
   const totals = filteredSlips.reduce(
@@ -394,6 +407,17 @@ export default function Payroll({ period: initialPeriod, periods }: Props) {
           ))}
         </select>
 
+        <div className="relative">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('pay.search')}
+            aria-label={t('pay.search')}
+            className="border border-line rounded-lg px-3 py-2 text-sm bg-white w-56"
+          />
+        </div>
+
         <div className="flex-1" />
 
         <button className="btn gray" onClick={handleExport}>
@@ -462,7 +486,20 @@ export default function Payroll({ period: initialPeriod, periods }: Props) {
                 <th className="text-center">{t('pay.thWorkDays')}</th>
                 <th className="text-right">{t('pay.thDailyRate')}</th>
                 <th className="text-right">{t('pay.thBasic')}</th>
-                <th className="text-right">{t('pay.thOt')}</th>
+                <th className="text-right">
+                  {onOpenOt && period ? (
+                    <button
+                      type="button"
+                      className="underline decoration-dotted hover:text-primary"
+                      onClick={() => onOpenOt(period)}
+                      title={t('pay.otOpen')}
+                    >
+                      {t('pay.thOt')}
+                    </button>
+                  ) : (
+                    t('pay.thOt')
+                  )}
+                </th>
                 <th className="text-right">{t('pay.thNight')}</th>
                 <th className="text-right">{t('pay.thHoliday')}</th>
                 <th className="text-right">{t('pay.thIncentiveRate')}</th>
@@ -499,7 +536,21 @@ export default function Payroll({ period: initialPeriod, periods }: Props) {
                     {(slip.earnings.find((e) => e.key === 'basic')?.amount ?? 0).toLocaleString()}
                   </td>
                   <td className="text-right">
-                    {amt(slip, 'e', 'otRegular').toLocaleString()}
+                    {onOpenOt && period ? (
+                      <button
+                        type="button"
+                        className="underline decoration-dotted text-primary hover:font-bold"
+                        onClick={(e) => {
+                          e.stopPropagation(); // not the row's detail modal
+                          onOpenOt(period, empMap.get(slip.employeeId)?.name ?? '');
+                        }}
+                        title={t('pay.otOpenWorker')}
+                      >
+                        {amt(slip, 'e', 'otRegular').toLocaleString()}
+                      </button>
+                    ) : (
+                      amt(slip, 'e', 'otRegular').toLocaleString()
+                    )}
                   </td>
                   <td className="text-right">
                     {amt(slip, 'e', 'nightDifferential').toLocaleString()}

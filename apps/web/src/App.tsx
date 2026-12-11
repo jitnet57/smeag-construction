@@ -250,6 +250,10 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
     sessionStorage.setItem(screenKey, currentScreen);
   }, [screenKey, currentScreen]);
   const [currentPeriod, setCurrentPeriod] = useState<PayPeriod | null>(null);
+  // Payroll → OT tab jump: the OT tab opens on the pay week (and worker) the
+  // OT figure was clicked in, and its "Back to Payroll" button returns to that
+  // same pay week.
+  const [otJump, setOtJump] = useState<{ period: PayPeriod; search: string } | null>(null);
   const [periods, setPeriods] = useState<PayPeriod[]>([]);
   const unread = useUnreadMessages(session!.token);
   // Mobile navigation drawer (closed by default; only shown on < md screens)
@@ -289,13 +293,40 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
       case 'attendance':
         return <Attendance period={currentPeriod} />;
       case 'payroll':
-        return <Payroll period={currentPeriod} periods={periods} />;
+        return (
+          <Payroll
+            period={otJump?.period ?? currentPeriod}
+            periods={periods}
+            onOpenOt={
+              canOpen(role, 'extras', view, unlocked)
+                ? (period, search = '') => {
+                    setOtJump({ period, search });
+                    setCurrentScreen('extras');
+                    window.scrollTo(0, 0);
+                  }
+                : undefined
+            }
+          />
+        );
       case 'report':
         return <WeeklyReport period={currentPeriod} />;
       case 'payslip':
         return <Payslip period={currentPeriod} periods={periods} />;
       case 'extras':
-        return <PayExtras period={currentPeriod} />;
+        return (
+          <PayExtras
+            period={currentPeriod}
+            jump={otJump ? { from: otJump.period.startDate, to: otJump.period.endDate, search: otJump.search } : undefined}
+            onBack={
+              otJump && canOpen(role, 'payroll', view, unlocked)
+                ? () => {
+                    setCurrentScreen('payroll');
+                    window.scrollTo(0, 0);
+                  }
+                : undefined
+            }
+          />
+        );
       case 'employees':
         return <Employees />;
       case 'crews':
@@ -324,6 +355,7 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
   };
 
   const goTo = (key: ScreenKey) => {
+    setOtJump(null); // menu navigation drops the Payroll → OT jump
     setCurrentScreen(key);
     setNavOpen(false); // close the drawer after navigating on mobile
   };
