@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { AttendanceRecord, Employee, PayPeriod, PayslipLine, PayslipResult } from '@brightem/shared';
+import type { AttendanceRecord, Employee, PayPeriod, PayrollConfig, PayslipLine, PayslipResult } from '@brightem/shared';
+import { lateMinutesOf } from '@brightem/shared';
 import { api } from '../api';
+import { applyExtras } from '../lib/payExtras';
 import { useI18n } from '../i18n';
 
 // Breakdown of one worker's payroll row: every earnings / deduction line the
@@ -32,6 +34,7 @@ export default function PayrollDetailModal({ slip, employee, period, highlightKe
   const { lang } = useI18n();
   const ko = lang === 'ko';
   const [records, setRecords] = useState<AttendanceRecord[] | null>(null);
+  const [config, setConfig] = useState<PayrollConfig | null>(null);
 
   useEffect(() => {
     if (!period) {
@@ -39,15 +42,23 @@ export default function PayrollDetailModal({ slip, employee, period, highlightKe
       return;
     }
     let alive = true;
-    api
-      .getAttendance(period.id)
-      .then((rows) => {
+    // OT / night / late are mostly not stored on the row: the payroll works
+    // them out from the check-in / check-out / OT / night shift times and the
+    // OT tab entries. Run the same step here so the table shows what was paid.
+    Promise.all([
+      api.getAttendance(period.id),
+      api.getConfig(),
+      api.getHolidays().catch(() => []),
+      api.getDailyEntries(period.startDate, period.endDate).catch(() => []),
+    ])
+      .then(([rows, cfg, holidays, entries]) => {
         if (!alive) return;
-        setRecords(
-          rows
-            .filter((r) => r.employeeId === slip.employeeId)
-            .sort((a, b) => a.date.localeCompare(b.date))
-        );
+        const mine = rows
+          .filter((r) => r.employeeId === slip.employeeId)
+          .sort((a, b) => a.date.localeCompare(b.date));
+        const x = applyExtras(slip.employeeId, period, mine, {}, cfg, { holidays, entries });
+        setConfig(cfg);
+        setRecords(x.attendance);
       })
       .catch(() => alive && setRecords([]));
     return () => {
@@ -125,7 +136,8 @@ export default function PayrollDetailModal({ slip, employee, period, highlightKe
   const worked = (records ?? []).filter((r) => r.status !== 'absent');
   const otTotal = worked.reduce((s, r) => s + (r.otHours ?? 0), 0);
   const nightTotal = worked.reduce((s, r) => s + (r.nightHours ?? 0), 0);
-  const lateTotal = worked.reduce((s, r) => s + (r.lateMinutes ?? 0), 0);
+  const lateOf = (r: AttendanceRecord) => lateMinutesOf(r, config);
+  const lateTotal = worked.reduce((s, r) => s + lateOf(r), 0);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-3" onClick={onClose}>
@@ -224,7 +236,7 @@ export default function PayrollDetailModal({ slip, employee, period, highlightKe
                           <td className="text-center whitespace-nowrap">{range(r.breakIn, r.breakOut)}</td>
                           <td className="text-right">{r.otHours ? `${num(r.otHours)}h` : ''}</td>
                           <td className="text-right">{r.nightHours ? `${num(r.nightHours)}h` : ''}</td>
-                          <td className="text-right">{r.lateMinutes ? `${r.lateMinutes}${ko ? '분' : 'm'}` : ''}</td>
+                          <td className="text-right">{lateOf(r) ? `${lateOf(r)}${ko ? '분' : 'm'}` : ''}</td>
                           <td className="text-xs text-muted">{notes.join(' · ')}</td>
                         </tr>
                       );
