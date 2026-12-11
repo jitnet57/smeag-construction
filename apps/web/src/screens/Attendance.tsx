@@ -370,7 +370,8 @@ export default function Attendance({ period }: Props) {
       />
     );
   };
-  const isLocked = (row: AttendanceRow) => !!row.record?.confirmed;
+  // Attendance is never locked (no confirm lock, no time cutoff).
+  const isLocked = (_row: AttendanceRow) => false;
   const now = manilaNow();
   const isToday = selectedDate === now.date;
   const BREAK_START = hhmmToHour(attTimes.lunchStart ?? '12:00');
@@ -888,9 +889,6 @@ export default function Attendance({ period }: Props) {
         <button className="btn ghost disabled:opacity-50" onClick={() => handleSave(false)} disabled={allLocked}>
           {t('att.saveDraft')}
         </button>
-        <button onClick={() => handleSave(true)} className="btn disabled:opacity-50" disabled={allLocked}>
-          {t('att.confirm')}
-        </button>
       </div>
 
       {/* Table */}
@@ -898,20 +896,6 @@ export default function Attendance({ period }: Props) {
         <h3 className="text-sm font-bold text-dark mb-3">
           {t('att.timeEntryTitle')}
         </h3>
-        <div
-          className={`text-xs rounded-lg px-3 py-2 mb-3 ${
-            amInLocked ? 'bg-red-50 text-red-700' : canOverrideTimes(session) ? 'bg-blue-50 text-dark' : 'bg-bg text-muted'
-          }`}
-        >
-          🕖 {amInLocked ? checkinMsg('att.checkinLocked') : canOverrideTimes(session) ? t('att.checkinTl') : checkinMsg('att.checkinOpen')}
-        </div>
-        {!canOverrideTimes(session) && (
-          <div
-            className={`text-xs rounded-lg px-3 py-2 mb-3 ${pmOutLocked ? 'bg-red-50 text-red-700' : 'bg-bg text-muted'}`}
-          >
-            🕔 {pmOutLocked ? checkoutMsg('att.checkoutLocked') : checkoutMsg('att.checkoutOpen')}
-          </div>
-        )}
         {breakTime && (
           <div className="text-xs rounded-lg px-3 py-2 mb-3 bg-amber-50 text-amber-800">
             ☕ {t('att.breakBanner').replace('{start}', attTimes.lunchStart ?? '12:00').replace('{end}', attTimes.lunchEnd ?? '13:00')}

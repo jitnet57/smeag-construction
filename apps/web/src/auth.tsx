@@ -483,11 +483,13 @@ export const TIME_OVERRIDE_USERS = ['admin', 'admin1', 'carloongos23@gmail.com',
 export const canOverrideTimes = (s: Session | null) =>
   !!s && TIME_OVERRIDE_USERS.includes(s.username.toLowerCase());
 
-export function canEditCheckin(s: Session | null, workDate: string): boolean {
-  return canOverrideTimes(s) || !isCheckinClosed(workDate);
+// No time cutoff any more: check-in / check-out are always open
+// (20261220_no_attendance_lock.sql).
+export function canEditCheckin(_s: Session | null, _workDate: string): boolean {
+  return true;
 }
 
 /** Whether this session may edit PM OUT for `workDate`. */
-export function canEditCheckout(s: Session | null, workDate: string): boolean {
-  return canOverrideTimes(s) || !isCheckoutClosed(workDate);
+export function canEditCheckout(_s: Session | null, _workDate: string): boolean {
+  return true;
 }
