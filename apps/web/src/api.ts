@@ -463,6 +463,11 @@ function byEmployee<T extends { employeeId: string }>(rows: T[], ids: Set<string
 // Attendance screen only: every crew, whoever is logged in. Team leaders may
 // check in workers of other crews (the database allows it, see
 // 20261214_attendance_all_crews.sql); other screens stay crew-scoped.
+// Payroll week navigation: open a pay week that isn't stored yet.
+interface PeriodNav {
+  ensurePeriod(p: PayPeriod): Promise<PayPeriod>;
+}
+
 interface AttendanceAllCrews {
   getAllEmployees(): Promise<Employee[]>;
   getAttendanceRoster(): Promise<Employee[]>;
@@ -494,9 +499,10 @@ const noTrash = async (): Promise<never> => {
   throw new Error('The trash bin needs the Supabase deployment');
 };
 
-export const api: typeof baseApi & AttendanceAllCrews & TrashBin & CrewAdmin = {
+export const api: typeof baseApi & AttendanceAllCrews & TrashBin & CrewAdmin & PeriodNav = {
   ...baseApi,
   hasTrash: USE_SUPABASE,
+  ensurePeriod: USE_SUPABASE ? supabaseApi.ensurePeriod : async (p: PayPeriod) => p,
   canEditCrews: USE_SUPABASE,
   createCrew: USE_SUPABASE ? supabaseApi.createCrew : noCrewEdit,
   updateCrew: USE_SUPABASE ? supabaseApi.updateCrew : noCrewEdit,
@@ -554,6 +560,6 @@ export const api: typeof baseApi & AttendanceAllCrews & TrashBin & CrewAdmin = {
     const others = (await baseApi.getAssignments(date)).filter((a) => !ids.has(a.employeeId));
     return baseApi.saveAssignments(date, [...others, ...own]);
   },
-} as typeof baseApi & AttendanceAllCrews & TrashBin & CrewAdmin;
+} as typeof baseApi & AttendanceAllCrews & TrashBin & CrewAdmin & PeriodNav;
 
 export { USE_MOCK };

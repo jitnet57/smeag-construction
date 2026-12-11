@@ -427,6 +427,18 @@ export const supabaseApi = {
     return fetchPeriods();
   },
 
+  /** Opens (if missing) the given pay week and returns the stored row. */
+  async ensurePeriod(p: PayPeriod): Promise<PayPeriod> {
+    const { error } = await sb()
+      .from('pay_periods')
+      .upsert(
+        { id: p.id, label: p.label, start_date: p.startDate, end_date: p.endDate, pay_date: p.payDate, status: p.status },
+        { onConflict: 'id', ignoreDuplicates: true }
+      );
+    if (error) throw error;
+    return (await periodById(p.id)) ?? p;
+  },
+
   async getAttendance(period: string): Promise<AttendanceRecord[]> {
     const p = await periodById(period);
     if (!p) return [];
