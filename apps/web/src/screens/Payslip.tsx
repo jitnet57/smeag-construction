@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import type { PayPeriod, Employee, PayslipResult } from '@brightem/shared';
+import { weeklyPeriodFor } from '@brightem/shared';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 
@@ -20,6 +21,21 @@ function chunk<T>(arr: T[], n: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
   return out;
+}
+
+// YYYY-MM-DD shifted by n days (UTC math, no timezone drift).
+function shiftDate(date: string, n: number): string {
+  const d = new Date(date + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// Today's date (local time) as YYYY-MM-DD.
+function todayStr(): string {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
 }
 
 const peso = (n: number) => `₱ ${n.toLocaleString()}`;
@@ -127,8 +143,47 @@ function SlipCard({
   );
 }
 
-export default function Payslip({ period }: Props) {
+export default function Payslip({ period: initialPeriod, periods }: Props) {
   const { t } = useI18n();
+  // The pay week shown here; starts at the app's current period and can be
+  // moved week by week (◀ ▶ / arrow keys), reset to this week, or jumped to
+  // by typing a date.
+  const [period, setPeriod] = useState<PayPeriod | null>(initialPeriod);
+  useEffect(() => {
+    setPeriod((cur) => cur ?? initialPeriod);
+  }, [initialPeriod]);
+  const [dateInput, setDateInput] = useState(initialPeriod?.startDate ?? '');
+  useEffect(() => {
+    if (period) setDateInput(period.startDate);
+  }, [period]);
+
+  // Go to the Friday–Thursday pay week containing `date`. Uses the stored
+  // period when it exists, otherwise opens it first.
+  const goToDate = useCallback(
+    async (date: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date))) return;
+      const wk = weeklyPeriodFor(date);
+      const known =
+        periods.find((p) => p.startDate <= date && date <= p.endDate) ??
+        periods.find((p) => p.id === wk.id);
+      if (known) return setPeriod(known);
+      try {
+        setPeriod(await api.ensurePeriod(wk));
+      } catch {
+        setPeriod(wk);
+      }
+    },
+    [periods]
+  );
+  const stepWeek = useCallback(
+    (dir: -1 | 1) => {
+      if (!period) return;
+      goToDate(dir < 0 ? shiftDate(period.startDate, -1) : shiftDate(period.endDate, 1));
+    },
+    [period, goToDate]
+  );
+  const today = todayStr();
+  const isThisWeek = !!period && period.startDate <= today && today <= period.endDate;
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   // Payslips fetched for the current period, keyed by employee id.
@@ -139,6 +194,21 @@ export default function Payslip({ period }: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState('');
   const pickerRef = useRef<HTMLDivElement>(null);
+
+  // ← / → move a week, unless the user is typing in a field or a popup is open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (pickerOpen || printSlips) return;
+      e.preventDefault();
+      stepWeek(e.key === 'ArrowLeft' ? -1 : 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   // Close the picker when clicking outside it.
   useEffect(() => {
@@ -275,6 +345,52 @@ export default function Payslip({ period }: Props) {
     <div className="w-full">
       {/* Toolbar */}
       <div className="flex gap-2 items-center flex-wrap mb-3.5">
+        <div className="flex items-center gap-1 border border-line rounded-lg px-1.5 py-1 text-sm bg-white">
+          <button
+            type="button"
+            className="px-2 py-1 rounded hover:bg-gray-100"
+            onClick={() => stepWeek(-1)}
+            disabled={!period}
+            title={t('pay.prevWeek')}
+            aria-label={t('pay.prevWeek')}
+          >
+            ◀
+          </button>
+          <span className="px-1 whitespace-nowrap">
+            {t('pay.periodLabel')} {period?.startDate} ~ {period?.endDate}
+          </span>
+          <button
+            type="button"
+            className="px-2 py-1 rounded hover:bg-gray-100"
+            onClick={() => stepWeek(1)}
+            disabled={!period}
+            title={t('pay.nextWeek')}
+            aria-label={t('pay.nextWeek')}
+          >
+            ▶
+          </button>
+          <button
+            type="button"
+            className="px-2 py-1 rounded hover:bg-gray-100 border-l border-line ml-1 disabled:opacity-40"
+            onClick={() => goToDate(today)}
+            disabled={isThisWeek}
+            title={t('pay.thisWeek')}
+          >
+            {t('pay.thisWeek')}
+          </button>
+          <input
+            type="date"
+            value={dateInput}
+            onChange={(e) => {
+              setDateInput(e.target.value);
+              goToDate(e.target.value);
+            }}
+            className="border-l border-line pl-2 ml-1 py-1 text-sm bg-transparent"
+            title={t('pay.jumpToDate')}
+            aria-label={t('pay.jumpToDate')}
+          />
+        </div>
+
         <select
           value={selectedCrew}
           onChange={(e) => setSelectedCrew(e.target.value)}

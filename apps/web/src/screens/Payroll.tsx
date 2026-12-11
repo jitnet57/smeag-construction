@@ -62,6 +62,10 @@ export default function Payroll({ period: initialPeriod, periods }: Props) {
     [period, goToDate]
   );
 
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const isThisWeek = !!period && period.startDate <= today && today <= period.endDate;
+
   // ← / → move a week, unless the user is typing in a field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -354,6 +358,15 @@ export default function Payroll({ period: initialPeriod, periods }: Props) {
             aria-label={t('pay.nextWeek')}
           >
             ▶
+          </button>
+          <button
+            type="button"
+            className="px-2 py-1 rounded hover:bg-gray-100 border-l border-line ml-1 disabled:opacity-40"
+            onClick={() => goToDate(today)}
+            disabled={isThisWeek}
+            title={t('pay.thisWeek')}
+          >
+            {t('pay.thisWeek')}
           </button>
           <input
             type="date"

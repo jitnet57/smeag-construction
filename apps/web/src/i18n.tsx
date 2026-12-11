@@ -783,6 +783,7 @@ const DICT = {
   'pay.periodLabel': { en: 'Pay period:', ko: '급여기간:' },
   'pay.prevWeek': { en: 'Previous week (←)', ko: '이전 주 (←)' },
   'pay.nextWeek': { en: 'Next week (→)', ko: '다음 주 (→)' },
+  'pay.thisWeek': { en: 'This week', ko: '이번 주' },
   'pay.jumpToDate': { en: 'Go to the pay week of a date', ko: '날짜로 해당 급여 주 이동' },
   'pay.allCrews': { en: 'All Crews', ko: '전체 조' },
   'pay.excelExport': { en: 'Export Excel', ko: '엑셀 내보내기' },
