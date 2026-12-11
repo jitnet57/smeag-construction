@@ -22,7 +22,7 @@ import WeeklyReport from './screens/WeeklyReport';
 import Trash from './screens/Trash';
 import Crews from './screens/Crews';
 import { useUnreadMessages } from './components/useUnreadMessages';
-import { authApi, useAuth } from './auth';
+import { authApi, isAccountManager, useAuth } from './auth';
 import type { Role, Session } from './auth';
 import SyncBadge from './components/SyncBadge';
 import WorkBell from './components/WorkBell';
@@ -93,14 +93,16 @@ function isKenneth(s: Session): boolean {
 const SETTINGS_USERS = ['admin', 'admin1', 'carloongos23@gmail.com', 'wallace.kim'];
 function unlockedScreens(s: Session): ScreenKey[] {
   if (isKenneth(s)) return KENNETH_ONLY;
-  return SETTINGS_USERS.includes(s.username) ? ['settings'] : [];
+  const out: ScreenKey[] = SETTINGS_USERS.includes(s.username) ? ['settings'] : [];
+  if (s.role !== 'admin' && isAccountManager(s)) out.push('accounts');
+  return out;
 }
 
 function canOpen(role: Role, key: ScreenKey, view: View = 'admin', unlocked: ScreenKey[] = []): boolean {
   if (KENNETH_ONLY.includes(key) && !unlocked.includes(key)) return false;
   if (view === 'staff') return TEAM_LEADER_SCREENS.includes(key);
   if (role === 'admin') return true;
-  if (role === 'manager') return key !== 'accounts';
+  if (role === 'manager') return key !== 'accounts' || unlocked.includes('accounts');
   return TEAM_LEADER_SCREENS.includes(key);
 }
 

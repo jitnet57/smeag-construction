@@ -32,6 +32,9 @@ export default function Accounts() {
   const [error, setError] = useState('');
 
   const token = session?.token ?? '';
+  // Non-admin account managers (Carlo) can't touch admin accounts or grant admin.
+  const isAdmin = session?.role === 'admin';
+  const canTouch = (a: Account) => isAdmin || a.role !== 'admin';
 
   const reload = () =>
     authApi
@@ -136,10 +139,12 @@ export default function Accounts() {
                   <td className="font-mono">{a.phone || '—'}</td>
                   <td className="text-center">{a.active ? '✓' : '—'}</td>
                   <td className="text-right whitespace-nowrap">
-                    <button className="btn ghost" onClick={() => openEdit(a)}>
-                      {t('acct.edit')}
-                    </button>{' '}
-                    {a.username !== session?.username && (
+                    {canTouch(a) && (
+                      <button className="btn ghost" onClick={() => openEdit(a)}>
+                        {t('acct.edit')}
+                      </button>
+                    )}{' '}
+                    {a.username !== session?.username && canTouch(a) && (
                       <button className="btn gray" onClick={() => remove(a)}>
                         {t('acct.delete')}
                       </button>
@@ -190,7 +195,7 @@ export default function Accounts() {
                   });
                 }}
               >
-                {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
+                {(Object.keys(ROLE_LABEL) as Role[]).filter((r) => isAdmin || r !== 'admin').map((r) => (
                   <option key={r} value={r}>
                     {t(ROLE_LABEL[r])}
                   </option>

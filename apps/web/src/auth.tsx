@@ -215,7 +215,7 @@ export async function localDirectory(): Promise<Account[]> {
 }
 async function localAdmin(token: string): Promise<LocalAccount> {
   const me = await localMe(token);
-  if (me.role !== 'admin') throw new Error('not authorized');
+  if (!isAccountManager(me)) throw new Error('not authorized');
   return me;
 }
 
@@ -269,9 +269,11 @@ const localAuth: typeof supabaseAuth = {
     if (input.role === 'team_leader' && !input.crewId) throw new Error('team leader needs a crew');
     const phone = input.phone.trim();
     if (phone && !phoneLast4(phone)) throw new Error('phone needs at least 4 digits');
-    if (u === me.username && (input.role !== 'admin' || !input.active))
+    if (u === me.username && (input.role !== me.role || !input.active))
       throw new Error('cannot demote or disable yourself');
     const list = await localAccounts();
+    if (me.role !== 'admin' && (input.role === 'admin' || list.some((a) => a.username === u && a.role === 'admin')))
+      throw new Error('only an admin can manage admin accounts');
     if (phone && input.active && list.some(
       (a) => a.username !== u && a.active && phoneLast4(a.phone) === phoneLast4(phone)
     )) throw new Error('phone last 4 digits already used');
@@ -291,6 +293,8 @@ const localAuth: typeof supabaseAuth = {
   async remove(token, username) {
     const me = await localAdmin(token);
     if (username === me.username) throw new Error('cannot delete yourself');
+    if (me.role !== 'admin' && (await localAccounts()).some((a) => a.username === username && a.role === 'admin'))
+      throw new Error('only an admin can manage admin accounts');
     saveLocal((await localAccounts()).filter((a) => a.username !== username));
   },
   async changePassword(token, oldPw, newPw) {
@@ -467,6 +471,14 @@ export function isCheckoutClosed(workDate: string): boolean {
 // (Emmeline Hwang, Jaesun Hwang, Carlo Ongos, Wallace Kim). In the app they unlock the
 // time inputs with their own 4-digit phone PIN. Keep in sync with
 // supabase/migrations/20261208_wallace_time_override.sql.
+// Accounts screen: admins, plus Carlo Ongos (manager). Carlo can manage every
+// non-admin account (passwords included) but not admin accounts or the admin
+// role — enforced again in the database (20261218_carlo_accounts.sql).
+export const ACCOUNT_MANAGER_USERS = ['carloongos23@gmail.com'];
+export function isAccountManager(s: { role: string; username: string } | null | undefined): boolean {
+  return !!s && (s.role === 'admin' || ACCOUNT_MANAGER_USERS.includes(s.username));
+}
+
 export const TIME_OVERRIDE_USERS = ['admin', 'admin1', 'carloongos23@gmail.com', 'wallace.kim'];
 export const canOverrideTimes = (s: Session | null) =>
   !!s && TIME_OVERRIDE_USERS.includes(s.username.toLowerCase());
