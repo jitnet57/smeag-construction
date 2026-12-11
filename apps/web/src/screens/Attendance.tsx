@@ -76,6 +76,8 @@ function manilaClock(iso: string): string {
 
 interface Props {
   period: PayPeriod | null;
+  /** Switch to the pay period that holds today (when the shown one does not). */
+  onToday?: () => void;
 }
 
 const DOW_KEYS = ['dow.sun', 'dow.mon', 'dow.tue', 'dow.wed', 'dow.thu', 'dow.fri', 'dow.sat'];
@@ -147,7 +149,7 @@ interface AttendanceRow {
   statusType: 'ok' | 'half' | 'abs';
 }
 
-export default function Attendance({ period }: Props) {
+export default function Attendance({ period, onToday }: Props) {
   const { t } = useI18n();
   const { session } = useAuth();
   // Every account may pick any crew here (team leaders can check in workers of
@@ -837,11 +839,21 @@ export default function Attendance({ period }: Props) {
             const dow = t(DOW_KEYS[new Date(d + 'T00:00:00').getDay()] as Parameters<typeof t>[0]);
             return (
               <option key={d} value={d}>
-                {t('att.date')} {d} ({dow})
+                {t('att.date')} {d} ({dow}){d === now.date ? ` · ${t('att.today')}` : ''}
               </option>
             );
           })}
         </select>
+        <button
+          className={`btn ${isToday ? '' : 'ghost'}`}
+          onClick={() => {
+            const today = manilaNow().date;
+            if (periodDates.includes(today)) setSelectedDate(today);
+            else onToday?.(); // the new period then selects today
+          }}
+        >
+          📅 {t('att.today')}
+        </button>
 
         <select
           value={attFilter}

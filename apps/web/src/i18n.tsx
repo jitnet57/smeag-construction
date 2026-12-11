@@ -671,6 +671,7 @@ const DICT = {
   'att.filterAbsent': { en: 'Absent', ko: '결근' },
   'att.searchPlaceholder': { en: '🔍 Search worker', ko: '🔍 작업자 검색' },
   'att.date': { en: 'Date:', ko: '날짜:' },
+  'att.today': { en: 'Today', ko: '오늘' },
   'att.excelImport': { en: 'Import Excel', ko: '엑셀 가져오기' },
   'att.excelExport': { en: 'Export Excel', ko: '엑셀 내보내기' },
   'att.saveDraft': { en: 'Save Draft', ko: '임시저장' },

@@ -22,7 +22,7 @@ import WeeklyReport from './screens/WeeklyReport';
 import Trash from './screens/Trash';
 import Crews from './screens/Crews';
 import { useUnreadMessages } from './components/useUnreadMessages';
-import { authApi, isAccountManager, useAuth } from './auth';
+import { authApi, isAccountManager, manilaNow, useAuth } from './auth';
 import type { Role, Session } from './auth';
 import SyncBadge from './components/SyncBadge';
 import WorkBell from './components/WorkBell';
@@ -264,7 +264,10 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
     api.getPeriods().then((data) => {
       setPeriods(data);
       if (data.length > 0) {
-        setCurrentPeriod(data[0]);
+        // The period that holds today (Manila), not just the newest one: a
+        // period made ahead of time must not move Attendance to a future date.
+        const today = manilaNow().date;
+        setCurrentPeriod(data.find((p) => p.startDate <= today && today <= p.endDate) ?? data[0]);
       }
     });
   }, []);
@@ -291,7 +294,16 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
       case 'dashboard':
         return <Dashboard period={currentPeriod} />;
       case 'attendance':
-        return <Attendance period={currentPeriod} />;
+        return (
+          <Attendance
+            period={currentPeriod}
+            onToday={() => {
+              const today = manilaNow().date;
+              const p = periods.find((x) => x.startDate <= today && today <= x.endDate);
+              if (p) setCurrentPeriod(p);
+            }}
+          />
+        );
       case 'payroll':
         return (
           <Payroll
