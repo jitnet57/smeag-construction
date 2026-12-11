@@ -11,6 +11,8 @@ interface Props {
   slip: PayslipResult;
   employee: Employee | undefined;
   period: PayPeriod | null;
+  // Line to highlight (e.g. the amount the user clicked on a payslip).
+  highlightKey?: string;
   onClose: () => void;
 }
 
@@ -26,7 +28,7 @@ const num = (n: number | undefined) => (n == null ? '' : (Math.round(n * 100) / 
 const WEEKDAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
 const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export default function PayrollDetailModal({ slip, employee, period, onClose }: Props): JSX.Element {
+export default function PayrollDetailModal({ slip, employee, period, highlightKey, onClose }: Props): JSX.Element {
   const { lang } = useI18n();
   const ko = lang === 'ko';
   const [records, setRecords] = useState<AttendanceRecord[] | null>(null);
@@ -99,7 +101,10 @@ export default function PayrollDetailModal({ slip, employee, period, onClose }: 
             </tr>
           )}
           {lines.map((l) => (
-            <tr key={l.key} className={l.amount === 0 ? 'text-muted' : ''}>
+            <tr
+              key={l.key}
+              className={`${l.amount === 0 ? 'text-muted' : ''} ${l.key === highlightKey ? 'bg-yellow-100 font-bold' : ''}`}
+            >
               <td>{l.label}</td>
               <td className="text-right">{num(l.qty)}</td>
               <td className="text-right">{num(l.rate)}</td>

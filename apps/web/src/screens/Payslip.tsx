@@ -4,6 +4,7 @@ import type { PayPeriod, Employee, PayslipResult } from '@brightem/shared';
 import { weeklyPeriodFor } from '@brightem/shared';
 import { api } from '../api';
 import { useI18n } from '../i18n';
+import PayrollDetailModal from '../components/PayrollDetailModal';
 
 interface Props {
   period: PayPeriod | null;
@@ -45,13 +46,31 @@ function SlipCard({
   slip,
   period,
   compact,
+  onOpen,
 }: {
   emp: Employee;
   slip: PayslipResult;
   period: PayPeriod | null;
   compact?: boolean;
+  // Clicking an amount opens the detail breakdown (key = the clicked line).
+  onOpen?: (lineKey?: string) => void;
 }) {
   const { t } = useI18n();
+  // An amount: clickable on screen (opens details), plain text when printing.
+  const amt = (n: number, lineKey?: string, bold?: boolean) => {
+    const text = bold ? <b>{peso(n)}</b> : peso(n);
+    if (!onOpen) return text;
+    return (
+      <button
+        type="button"
+        className="slip-amt"
+        onClick={() => onOpen(lineKey)}
+        title={t('slip.showDetail')}
+      >
+        {text}
+      </button>
+    );
+  };
   const workerNo = emp.idNo?.trim() || '—';
   const rows = Math.max(slip.earnings.length, slip.deductions.length);
   return (
@@ -114,21 +133,17 @@ function SlipCard({
                 return (
                   <tr key={i}>
                     <td>{e?.label}</td>
-                    <td className="text-right">{e ? peso(e.amount) : ''}</td>
+                    <td className="text-right">{e ? amt(e.amount, e.key) : ''}</td>
                     <td>{d?.label}</td>
-                    <td className="text-right">{d ? peso(d.amount) : ''}</td>
+                    <td className="text-right">{d ? amt(d.amount, d.key) : ''}</td>
                   </tr>
                 );
               })}
               <tr>
                 <td style={{ color: 'var(--muted)' }}>{t('slip.gross')}</td>
-                <td className="text-right">
-                  <b>{peso(slip.grossPay)}</b>
-                </td>
+                <td className="text-right">{amt(slip.grossPay, undefined, true)}</td>
                 <td style={{ color: 'var(--muted)' }}>{t('slip.totalDeduct')}</td>
-                <td className="text-right">
-                  <b>{peso(slip.totalDeductions)}</b>
-                </td>
+                <td className="text-right">{amt(slip.totalDeductions, undefined, true)}</td>
               </tr>
             </tbody>
           </table>
@@ -136,7 +151,13 @@ function SlipCard({
 
         <div className="net">
           <span>{t('slip.netPay')}</span>
-          <b>{peso(slip.netPay)}</b>
+          {onOpen ? (
+            <button type="button" className="slip-amt" onClick={() => onOpen()} title={t('slip.showDetail')}>
+              <b>{peso(slip.netPay)}</b>
+            </button>
+          ) : (
+            <b>{peso(slip.netPay)}</b>
+          )}
         </div>
       </div>
     </div>
@@ -194,6 +215,8 @@ export default function Payslip({ period: initialPeriod, periods }: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState('');
   const pickerRef = useRef<HTMLDivElement>(null);
+  // Detail breakdown popup (opened by clicking an amount on a payslip).
+  const [detail, setDetail] = useState<{ empId: string; lineKey?: string } | null>(null);
 
   // ← / → move a week, unless the user is typing in a field or a popup is open.
   useEffect(() => {
@@ -202,7 +225,7 @@ export default function Payslip({ period: initialPeriod, periods }: Props) {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
-      if (pickerOpen || printSlips) return;
+      if (pickerOpen || printSlips || detail) return;
       e.preventDefault();
       stepWeek(e.key === 'ArrowLeft' ? -1 : 1);
     };
@@ -480,12 +503,27 @@ export default function Payslip({ period: initialPeriod, periods }: Props) {
       ) : (
         <div className="flex flex-col gap-4">
           {loadedSelected.map(({ emp, slip }) => (
-            <SlipCard key={emp.id} emp={emp} slip={slip} period={period} />
+            <SlipCard
+              key={emp.id}
+              emp={emp}
+              slip={slip}
+              period={period}
+              onOpen={(lineKey) => setDetail({ empId: emp.id, lineKey })}
+            />
           ))}
           {loadedSelected.length < selectedEmployees.length && (
             <div className="text-sm text-center" style={{ color: 'var(--muted)' }}>…</div>
           )}
         </div>
+      )}
+      {detail && slips[detail.empId] && (
+        <PayrollDetailModal
+          slip={slips[detail.empId]}
+          employee={employees.find((e) => e.id === detail.empId)}
+          period={period}
+          highlightKey={detail.lineKey}
+          onClose={() => setDetail(null)}
+        />
       )}
       {/* Print-only sheets: 4 payslips per page (2×2) */}
       {printSlips &&
