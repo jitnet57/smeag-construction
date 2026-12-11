@@ -368,6 +368,10 @@ const networkApi = {
     sssDeduction?: number | null;
     pagibigDeduction?: number | null;
     philhealthDeduction?: number | null;
+    sssSalaryLoan?: number | null;
+    sssCalamityLoan?: number | null;
+    pagibigSalaryLoan?: number | null;
+    pagibigCalamityLoan?: number | null;
     custom?: Record<string, string>;
   }): Promise<Employee> {
     const created = await fetchApi<Employee>('/api/employees', {
@@ -395,6 +399,10 @@ const networkApi = {
       sssDeduction?: number | null;
       pagibigDeduction?: number | null;
       philhealthDeduction?: number | null;
+      sssSalaryLoan?: number | null;
+      sssCalamityLoan?: number | null;
+      pagibigSalaryLoan?: number | null;
+      pagibigCalamityLoan?: number | null;
       custom?: Record<string, string>;
       active?: boolean;
     }

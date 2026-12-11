@@ -235,11 +235,11 @@ describe("calcPayslip", () => {
 
     expect(result.workedDays).toBe(3);
 
-    // OT on regular day: (2+3) hrs × ₱90.93/hr (flat, Settings default) = 454.65
+    // OT on regular day: (2+3) hrs × 540/8 × 1.25 (= 84.375/hr) = 421.875 → 421.88
     const otLine = result.earnings.find((e) => e.key === "otRegular");
     expect(otLine).toBeDefined();
     expect(otLine!.qty).toBe(5);
-    expect(otLine!.amount).toBe(454.65);
+    expect(otLine!.amount).toBe(421.88);
 
     // Night differential: (1+2) × (540/8) × 0.1 = 3 × 67.5 × 0.1 = 20.25
     const nightLine = result.earnings.find((e) => e.key === "nightDifferential");

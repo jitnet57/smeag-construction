@@ -39,6 +39,10 @@ export interface Employee {
   sssDeduction?: number;        // standing SSS contribution deducted each run (₱, +) (SSS 공제)
   pagibigDeduction?: number;    // standing Pag-IBIG contribution deducted each run (₱, +) (Pag-IBIG 공제)
   philhealthDeduction?: number; // standing PhilHealth contribution deducted each run (₱, +) (PhilHealth 공제)
+  sssSalaryLoan?: number; // standing SSS Salary Loan installment deducted each run (₱, +) (SSS 대출)
+  sssCalamityLoan?: number; // standing SSS Calamity Loan installment deducted each run (₱, +) (SSS 재난대출)
+  pagibigSalaryLoan?: number; // standing Pag-IBIG Salary Loan installment deducted each run (₱, +) (Pag-IBIG 대출)
+  pagibigCalamityLoan?: number; // standing Pag-IBIG Calamity Loan installment deducted each run (₱, +) (Pag-IBIG 재난대출)
   /** Values of user-defined info fields (Settings → Employee fields), keyed by field key. */
   custom?: Record<string, string>;
 }
@@ -128,7 +132,8 @@ export interface OvertimeMultipliers {
   // Mirrors the BRIGHTEM payroll sheet (cols R/T/V/X). regularDay is an HOURLY
   // OT multiplier; restDay/specialHoliday/legalHoliday are DAY-based premium
   // multipliers applied to the daily rate × number of such days.
-  regularDay: number;      // legacy, no longer used — OT pays regularHourlyRate
+  regularDay: number;      // legacy, no longer used (see regularMultiplier)
+  regularMultiplier?: number; // Regular OT multiplier: OT ₱/hr = daily rate ÷ 8 × this (default 1.25)
   /** Regular OT pay in ₱ per OT hour, the same for every worker (default 90.93). */
   regularHourlyRate?: number;
   restDay: number;         // DRD day premium (rate × DRD days × x)  (sheet R: 0.30)

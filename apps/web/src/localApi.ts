@@ -209,6 +209,10 @@ function mergeStanding(
     sssDeduction: emp.sssDeduction ?? base.sssDeduction,
     pagibigDeduction: emp.pagibigDeduction ?? base.pagibigDeduction,
     philhealthDeduction: emp.philhealthDeduction ?? base.philhealthDeduction,
+    sssSalaryLoan: emp.sssSalaryLoan ?? base.sssSalaryLoan,
+    sssCalamityLoan: emp.sssCalamityLoan ?? base.sssCalamityLoan,
+    pagibigSalaryLoan: emp.pagibigSalaryLoan ?? base.pagibigSalaryLoan,
+    pagibigCalamityLoan: emp.pagibigCalamityLoan ?? base.pagibigCalamityLoan,
   };
 }
 
@@ -454,6 +458,10 @@ export const localApi = {
     sssDeduction?: number | null;
     pagibigDeduction?: number | null;
     philhealthDeduction?: number | null;
+    sssSalaryLoan?: number | null;
+    sssCalamityLoan?: number | null;
+    pagibigSalaryLoan?: number | null;
+    pagibigCalamityLoan?: number | null;
     custom?: Record<string, string>;
   }): Promise<Employee> {
     const base = slugify(input.name) || 'worker';
@@ -482,6 +490,10 @@ export const localApi = {
         input.pagibigDeduction == null ? undefined : Number(input.pagibigDeduction),
       philhealthDeduction:
         input.philhealthDeduction == null ? undefined : Number(input.philhealthDeduction),
+      sssSalaryLoan: input.sssSalaryLoan == null ? undefined : Number(input.sssSalaryLoan),
+      sssCalamityLoan: input.sssCalamityLoan == null ? undefined : Number(input.sssCalamityLoan),
+      pagibigSalaryLoan: input.pagibigSalaryLoan == null ? undefined : Number(input.pagibigSalaryLoan),
+      pagibigCalamityLoan: input.pagibigCalamityLoan == null ? undefined : Number(input.pagibigCalamityLoan),
       custom: input.custom && Object.keys(input.custom).length ? { ...input.custom } : undefined,
     } as Employee;
     employees.push(emp);
@@ -507,6 +519,10 @@ export const localApi = {
       sssDeduction?: number | null;
       pagibigDeduction?: number | null;
       philhealthDeduction?: number | null;
+      sssSalaryLoan?: number | null;
+      sssCalamityLoan?: number | null;
+      pagibigSalaryLoan?: number | null;
+      pagibigCalamityLoan?: number | null;
       custom?: Record<string, string>;
       active?: boolean;
     }
@@ -544,6 +560,14 @@ export const localApi = {
     if (patch.philhealthDeduction !== undefined)
       emp.philhealthDeduction =
         patch.philhealthDeduction == null ? undefined : Number(patch.philhealthDeduction);
+    if (patch.sssSalaryLoan !== undefined)
+      emp.sssSalaryLoan = patch.sssSalaryLoan == null ? undefined : Number(patch.sssSalaryLoan);
+    if (patch.sssCalamityLoan !== undefined)
+      emp.sssCalamityLoan = patch.sssCalamityLoan == null ? undefined : Number(patch.sssCalamityLoan);
+    if (patch.pagibigSalaryLoan !== undefined)
+      emp.pagibigSalaryLoan = patch.pagibigSalaryLoan == null ? undefined : Number(patch.pagibigSalaryLoan);
+    if (patch.pagibigCalamityLoan !== undefined)
+      emp.pagibigCalamityLoan = patch.pagibigCalamityLoan == null ? undefined : Number(patch.pagibigCalamityLoan);
     if (patch.custom !== undefined) emp.custom = { ...patch.custom };
     employees.sort((a, b) => a.name.localeCompare(b.name));
     return emp;

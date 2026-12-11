@@ -140,7 +140,11 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
     | 'adjustmentDeduction'
     | 'sssDeduction'
     | 'pagibigDeduction'
-    | 'philhealthDeduction';
+    | 'philhealthDeduction'
+    | 'sssSalaryLoan'
+    | 'sssCalamityLoan'
+    | 'pagibigSalaryLoan'
+    | 'pagibigCalamityLoan';
   const dkey = (id: string, f: StandingField) => `${id}:${f}`;
   const draftVal = (emp: Employee | undefined, f: StandingField): string => {
     if (!emp) return '';
@@ -216,6 +220,10 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
       sss: r2(acc.sss + dl(p, 'sssDeduction')),
       phil: r2(acc.phil + dl(p, 'philhealthDeduction')),
       pagibig: r2(acc.pagibig + dl(p, 'pagibigDeduction')),
+      sssLoan: r2(acc.sssLoan + dl(p, 'sssSalaryLoan')),
+      sssCal: r2(acc.sssCal + dl(p, 'sssCalamityLoan')),
+      piLoan: r2(acc.piLoan + dl(p, 'pagibigSalaryLoan')),
+      piCal: r2(acc.piCal + dl(p, 'pagibigCalamityLoan')),
       canteen: r2(acc.canteen + dl(p, 'canteen')),
       adjPlus: r2(acc.adjPlus + dl(p, 'adjustment')),
       adjMinus: r2(acc.adjMinus + dl(p, 'adjustmentDeduction')),
@@ -233,6 +241,10 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
       sss: 0,
       phil: 0,
       pagibig: 0,
+      sssLoan: 0,
+      sssCal: 0,
+      piLoan: 0,
+      piCal: 0,
       canteen: 0,
       adjPlus: 0,
       adjMinus: 0,
@@ -294,6 +306,10 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
       'SSS',
       'PhilHealth',
       'Pag-IBIG',
+      'SSS Salary Loan',
+      'SSS Calamity Loan',
+      'Pag-IBIG Salary Loan',
+      'Pag-IBIG Calamity Loan',
       'Canteen',
       'Adjustment',
       'Adjustment Deduction',
@@ -318,6 +334,10 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
         dl(slip, 'sssDeduction'),
         dl(slip, 'philhealthDeduction'),
         dl(slip, 'pagibigDeduction'),
+        dl(slip, 'sssSalaryLoan'),
+        dl(slip, 'sssCalamityLoan'),
+        dl(slip, 'pagibigSalaryLoan'),
+        dl(slip, 'pagibigCalamityLoan'),
         dl(slip, 'canteen'),
         dl(slip, 'adjustment'),
         dl(slip, 'adjustmentDeduction'),
@@ -341,6 +361,10 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
       totals.sss,
       totals.phil,
       totals.pagibig,
+      totals.sssLoan,
+      totals.sssCal,
+      totals.piLoan,
+      totals.piCal,
       totals.canteen,
       totals.adjPlus,
       totals.adjMinus,
@@ -551,6 +575,10 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                 <th className="text-right">SSS</th>
                 <th className="text-right">Phil</th>
                 <th className="text-right">Pag-IBIG</th>
+                <th className="text-right" title="SSS Salary Loan">SSS Loan</th>
+                <th className="text-right" title="SSS Calamity Loan">SSS Calamity</th>
+                <th className="text-right" title="Pag-IBIG Salary Loan">PI Loan</th>
+                <th className="text-right" title="Pag-IBIG Calamity Loan">PI Calamity</th>
                 <th className="text-right">{t('pay.thCanteen')}</th>
                 <th className="text-right">{t('pay.thAdjustment')}</th>
                 <th className="text-right">{t('pay.thAdjustmentDeduct')}</th>
@@ -668,6 +696,54 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                     <input
                       type="number"
                       min={0}
+                      inputMode="decimal"
+                      value={draftVal(empMap.get(slip.employeeId), 'sssSalaryLoan')}
+                      onChange={(e) => onDraft(slip.employeeId, 'sssSalaryLoan', e.target.value)}
+                      onBlur={() => commitField(slip.employeeId, 'sssSalaryLoan')}
+                      className="w-16 rounded border border-line bg-white px-1 py-1 text-right text-sm"
+                      placeholder="0"
+                    />
+                  </td>
+                  <td className="text-right p-0.5">
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="decimal"
+                      value={draftVal(empMap.get(slip.employeeId), 'sssCalamityLoan')}
+                      onChange={(e) => onDraft(slip.employeeId, 'sssCalamityLoan', e.target.value)}
+                      onBlur={() => commitField(slip.employeeId, 'sssCalamityLoan')}
+                      className="w-16 rounded border border-line bg-white px-1 py-1 text-right text-sm"
+                      placeholder="0"
+                    />
+                  </td>
+                  <td className="text-right p-0.5">
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="decimal"
+                      value={draftVal(empMap.get(slip.employeeId), 'pagibigSalaryLoan')}
+                      onChange={(e) => onDraft(slip.employeeId, 'pagibigSalaryLoan', e.target.value)}
+                      onBlur={() => commitField(slip.employeeId, 'pagibigSalaryLoan')}
+                      className="w-16 rounded border border-line bg-white px-1 py-1 text-right text-sm"
+                      placeholder="0"
+                    />
+                  </td>
+                  <td className="text-right p-0.5">
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="decimal"
+                      value={draftVal(empMap.get(slip.employeeId), 'pagibigCalamityLoan')}
+                      onChange={(e) => onDraft(slip.employeeId, 'pagibigCalamityLoan', e.target.value)}
+                      onBlur={() => commitField(slip.employeeId, 'pagibigCalamityLoan')}
+                      className="w-16 rounded border border-line bg-white px-1 py-1 text-right text-sm"
+                      placeholder="0"
+                    />
+                  </td>
+                  <td className="text-right p-0.5">
+                    <input
+                      type="number"
+                      min={0}
                       inputMode="numeric"
                       value={draftVal(empMap.get(slip.employeeId), 'canteenDebt')}
                       onChange={(e) => onDraft(slip.employeeId, 'canteenDebt', e.target.value)}
@@ -723,6 +799,10 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                 <td className="text-right">₱ {totals.sss.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.phil.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.pagibig.toLocaleString()}</td>
+                <td className="text-right">₱ {totals.sssLoan.toLocaleString()}</td>
+                <td className="text-right">₱ {totals.sssCal.toLocaleString()}</td>
+                <td className="text-right">₱ {totals.piLoan.toLocaleString()}</td>
+                <td className="text-right">₱ {totals.piCal.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.canteen.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.adjPlus.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.adjMinus.toLocaleString()}</td>

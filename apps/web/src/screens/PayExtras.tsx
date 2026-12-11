@@ -11,6 +11,7 @@ import {
   canteenCycleOf,
   canteenWindowFor,
   otHourlyRateOf,
+  otMultiplierOf,
   otNightHoursOf,
   PH_HOLIDAYS,
   weeklyPeriodFor,
@@ -406,7 +407,7 @@ export default function PayExtras({
           <tbody>
             {shown.map((e, i) => {
               const total = rowTotal(f, e.id, days);
-              const otRate = otHourlyRateOf(config);
+              const otRate = otHourlyRateOf(config, e.ratePerDay);
               return (
                 <tr key={e.id}>
                   <td>{i + 1}</td>
@@ -771,8 +772,8 @@ export default function PayExtras({
           </h3>
           <p className="text-xs text-muted mb-3">
             {L(
-              `OT is set from each worker's own check-out time: hours past ${checkOutAt}, in half-hour steps (grey = from check-out; hover a cell to see the time). A value typed here replaces it for that day. OT pay = hours × ₱${otHourlyRateOf(config)} per hour (Settings).`,
-              `OT는 인부별 퇴근(PM OUT) 시각으로 자동 책정됩니다: ${checkOutAt} 이후 근무시간, 30분 단위 내림(회색 = 퇴근시각 기준값, 칸에 마우스를 올리면 퇴근시각 표시). 직접 입력하면 그날 값을 대체합니다. OT 수당 = 시간 × 시간당 ₱${otHourlyRateOf(config)} (설정).`
+              `OT is set from each worker's own check-out time: hours past ${checkOutAt}, in half-hour steps (grey = from check-out; hover a cell to see the time). A value typed here replaces it for that day. OT pay = hours × each worker's daily rate ÷ 8 × ${otMultiplierOf(config)} (Settings).`,
+              `OT는 인부별 퇴근(PM OUT) 시각으로 자동 책정됩니다: ${checkOutAt} 이후 근무시간, 30분 단위 내림(회색 = 퇴근시각 기준값, 칸에 마우스를 올리면 퇴근시각 표시). 직접 입력하면 그날 값을 대체합니다. OT 수당 = 시간 × 인부별 일당 ÷ 8 × ${otMultiplierOf(config)} (설정).`
             )}
           </p>
           {grid('otHours', days)}

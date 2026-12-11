@@ -291,6 +291,10 @@ export const DEFAULT_EMPLOYEE_FIELDS: EmployeeFieldDef[] = [
   bf("sssDeduction", "SSS", "SSS"),
   bf("pagibigDeduction", "Pag-IBIG", "Pag-IBIG"),
   bf("philhealthDeduction", "PhilHealth", "PhilHealth"),
+  bf("sssSalaryLoan", "SSS Salary Loan", "SSS 대출"),
+  bf("sssCalamityLoan", "SSS Calamity Loan", "SSS 재난대출"),
+  bf("pagibigSalaryLoan", "Pag-IBIG Salary Loan", "Pag-IBIG 대출"),
+  bf("pagibigCalamityLoan", "Pag-IBIG Calamity Loan", "Pag-IBIG 재난대출"),
   bf("joinDate", "Join Date", "입사일"),
   bf("sssNo", "SSS No.", "SSS 번호"),
 ];
@@ -325,13 +329,33 @@ export function employeeFieldsOf(
 // engine is hardcoded — it all reads from this object.
 // ============================================================================
 
-/** Default Regular OT pay: ₱ per OT hour, the same for every worker. */
+/** Legacy flat OT ₱/hr (no longer used: OT now follows each worker's daily rate). */
 export const DEFAULT_OT_HOURLY_RATE = 90.93;
 
-/** ₱ paid per Regular OT hour (Settings → Regular OT ₱/hr; default 90.93). */
-export function otHourlyRateOf(config: Pick<PayrollConfig, "overtime"> | null | undefined): number {
-  const v = config?.overtime?.regularHourlyRate;
-  return v != null && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : DEFAULT_OT_HOURLY_RATE;
+/** Default Regular OT multiplier, as in the payslip sheet: rate ÷ 8 × 1.25. */
+export const DEFAULT_OT_MULTIPLIER = 1.25;
+
+/**
+ * Regular OT multiplier (Settings → Regular OT ×; default 1.25). Read from
+ * `regularMultiplier`, not the legacy `regularDay`, which saved configs still
+ * carry with old values (e.g. 2) that were never used for pay.
+ */
+export function otMultiplierOf(config: Pick<PayrollConfig, "overtime"> | null | undefined): number {
+  const v = config?.overtime?.regularMultiplier;
+  return v != null && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : DEFAULT_OT_MULTIPLIER;
+}
+
+/**
+ * ₱ paid per Regular OT hour for a worker: daily rate ÷ standard hours (8)
+ * × OT multiplier (1.25) — the sheet's X = hrs × rate/8 × 1.25. Not rounded,
+ * so 9 h at ₱582/day = 818.4375 → 818.44, exactly like the Excel payslip.
+ */
+export function otHourlyRateOf(
+  config: Pick<PayrollConfig, "overtime" | "standardHoursPerDay"> | null | undefined,
+  ratePerDay: number
+): number {
+  const hrs = Number(config?.standardHoursPerDay) > 0 ? Number(config!.standardHoursPerDay) : 8;
+  return ((Number(ratePerDay) || 0) / hrs) * otMultiplierOf(config);
 }
 
 export const DEFAULT_CONFIG: PayrollConfig = {
@@ -345,8 +369,9 @@ export const DEFAULT_CONFIG: PayrollConfig = {
   overtime: {
     // Sheet formulas: X = hrs × rate/8 × 1.25 ; R = rate × DRDdays × 0.30 ;
     // T = rate × specHolDays × 0.30 ; V = rate × legalHolDays × 1.00
-    regularDay: 1.25,     // legacy, no longer used (OT pays regularHourlyRate)
-    regularHourlyRate: DEFAULT_OT_HOURLY_RATE, // ₱ per OT hour, flat for everyone
+    regularDay: 1.25,     // legacy, no longer used (see regularMultiplier)
+    regularMultiplier: DEFAULT_OT_MULTIPLIER, // OT ₱/hr = daily rate ÷ 8 × 1.25 (per worker)
+    regularHourlyRate: DEFAULT_OT_HOURLY_RATE, // legacy flat ₱/hr, no longer used
     restDay: 0.30,        // DRD (rest day worked) day premium (+30% of daily rate)
     specialHoliday: 0.30, // special holiday day premium (+30% of daily rate)
     legalHoliday: 1.0,    // legal holiday day pay (100% of daily rate)

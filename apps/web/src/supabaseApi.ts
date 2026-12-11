@@ -102,6 +102,10 @@ function toEmployee(r: any): Employee {
       r.pagibig_deduction == null ? undefined : Number(r.pagibig_deduction),
     philhealthDeduction:
       r.philhealth_deduction == null ? undefined : Number(r.philhealth_deduction),
+    sssSalaryLoan: r.sss_salary_loan == null ? undefined : Number(r.sss_salary_loan),
+    sssCalamityLoan: r.sss_calamity_loan == null ? undefined : Number(r.sss_calamity_loan),
+    pagibigSalaryLoan: r.pagibig_salary_loan == null ? undefined : Number(r.pagibig_salary_loan),
+    pagibigCalamityLoan: r.pagibig_calamity_loan == null ? undefined : Number(r.pagibig_calamity_loan),
     custom:
       r.custom_fields && typeof r.custom_fields === 'object' ? r.custom_fields : undefined,
   };
@@ -222,6 +226,10 @@ function mergeStanding(
     sssDeduction: emp.sssDeduction ?? base.sssDeduction,
     pagibigDeduction: emp.pagibigDeduction ?? base.pagibigDeduction,
     philhealthDeduction: emp.philhealthDeduction ?? base.philhealthDeduction,
+    sssSalaryLoan: emp.sssSalaryLoan ?? base.sssSalaryLoan,
+    sssCalamityLoan: emp.sssCalamityLoan ?? base.sssCalamityLoan,
+    pagibigSalaryLoan: emp.pagibigSalaryLoan ?? base.pagibigSalaryLoan,
+    pagibigCalamityLoan: emp.pagibigCalamityLoan ?? base.pagibigCalamityLoan,
   };
 }
 
@@ -981,6 +989,10 @@ export const supabaseApi = {
     sssDeduction?: number | null;
     pagibigDeduction?: number | null;
     philhealthDeduction?: number | null;
+    sssSalaryLoan?: number | null;
+    sssCalamityLoan?: number | null;
+    pagibigSalaryLoan?: number | null;
+    pagibigCalamityLoan?: number | null;
     custom?: Record<string, string>;
   }): Promise<Employee> {
     const base =
@@ -1009,6 +1021,10 @@ export const supabaseApi = {
       sss_deduction: input.sssDeduction ?? 0,
       pagibig_deduction: input.pagibigDeduction ?? 0,
       philhealth_deduction: input.philhealthDeduction ?? 0,
+      sss_salary_loan: input.sssSalaryLoan ?? 0,
+      sss_calamity_loan: input.sssCalamityLoan ?? 0,
+      pagibig_salary_loan: input.pagibigSalaryLoan ?? 0,
+      pagibig_calamity_loan: input.pagibigCalamityLoan ?? 0,
       // Only sent when there are custom values (needs the custom_fields column).
       ...(input.custom && Object.keys(input.custom).length
         ? { custom_fields: input.custom }
@@ -1043,6 +1059,10 @@ export const supabaseApi = {
       sssDeduction?: number | null;
       pagibigDeduction?: number | null;
       philhealthDeduction?: number | null;
+      sssSalaryLoan?: number | null;
+      sssCalamityLoan?: number | null;
+      pagibigSalaryLoan?: number | null;
+      pagibigCalamityLoan?: number | null;
       custom?: Record<string, string>;
       active?: boolean;
     }
@@ -1069,6 +1089,10 @@ export const supabaseApi = {
       row.pagibig_deduction = patch.pagibigDeduction ?? 0;
     if (patch.philhealthDeduction !== undefined)
       row.philhealth_deduction = patch.philhealthDeduction ?? 0;
+    if (patch.sssSalaryLoan !== undefined) row.sss_salary_loan = patch.sssSalaryLoan ?? 0;
+    if (patch.sssCalamityLoan !== undefined) row.sss_calamity_loan = patch.sssCalamityLoan ?? 0;
+    if (patch.pagibigSalaryLoan !== undefined) row.pagibig_salary_loan = patch.pagibigSalaryLoan ?? 0;
+    if (patch.pagibigCalamityLoan !== undefined) row.pagibig_calamity_loan = patch.pagibigCalamityLoan ?? 0;
     if (patch.custom !== undefined) row.custom_fields = patch.custom;
     if (patch.active !== undefined) row.active = patch.active;
     const { data, error } = await sb()

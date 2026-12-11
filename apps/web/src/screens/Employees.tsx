@@ -24,6 +24,10 @@ type NewWorker = {
   sssDeduction: string;
   pagibigDeduction: string;
   philhealthDeduction: string;
+  sssSalaryLoan: string;
+  sssCalamityLoan: string;
+  pagibigSalaryLoan: string;
+  pagibigCalamityLoan: string;
   custom: Record<string, string>;
 };
 
@@ -44,6 +48,10 @@ const EMPTY_WORKER: NewWorker = {
   sssDeduction: '',
   pagibigDeduction: '',
   philhealthDeduction: '',
+  sssSalaryLoan: '',
+  sssCalamityLoan: '',
+  pagibigSalaryLoan: '',
+  pagibigCalamityLoan: '',
   custom: {},
 };
 
@@ -64,6 +72,10 @@ const BUILTIN_INPUTS: Record<string, { prop: FormKey; kind: 'text' | 'number' | 
   sssDeduction: { prop: 'sssDeduction', kind: 'number', money: true },
   pagibigDeduction: { prop: 'pagibigDeduction', kind: 'number', money: true },
   philhealthDeduction: { prop: 'philhealthDeduction', kind: 'number', money: true },
+  sssSalaryLoan: { prop: 'sssSalaryLoan', kind: 'number', money: true },
+  sssCalamityLoan: { prop: 'sssCalamityLoan', kind: 'number', money: true },
+  pagibigSalaryLoan: { prop: 'pagibigSalaryLoan', kind: 'number', money: true },
+  pagibigCalamityLoan: { prop: 'pagibigCalamityLoan', kind: 'number', money: true },
 };
 
 const MONEY_COLS = new Set([
@@ -75,6 +87,10 @@ const MONEY_COLS = new Set([
   'sssDeduction',
   'pagibigDeduction',
   'philhealthDeduction',
+  'sssSalaryLoan',
+  'sssCalamityLoan',
+  'pagibigSalaryLoan',
+  'pagibigCalamityLoan',
 ]);
 
 const peso = (v: number | null | undefined) => (v ? `₱${v}` : '—');
@@ -159,6 +175,10 @@ export default function Employees(): JSX.Element {
       sssDeduction: emp.sssDeduction ? String(emp.sssDeduction) : '',
       pagibigDeduction: emp.pagibigDeduction ? String(emp.pagibigDeduction) : '',
       philhealthDeduction: emp.philhealthDeduction ? String(emp.philhealthDeduction) : '',
+      sssSalaryLoan: emp.sssSalaryLoan ? String(emp.sssSalaryLoan) : '',
+      sssCalamityLoan: emp.sssCalamityLoan ? String(emp.sssCalamityLoan) : '',
+      pagibigSalaryLoan: emp.pagibigSalaryLoan ? String(emp.pagibigSalaryLoan) : '',
+      pagibigCalamityLoan: emp.pagibigCalamityLoan ? String(emp.pagibigCalamityLoan) : '',
       custom: { ...(emp.custom ?? {}) },
     });
     setShowModal(true);
@@ -215,6 +235,10 @@ export default function Employees(): JSX.Element {
       philhealthDeduction: form.philhealthDeduction
         ? Math.max(0, Number(form.philhealthDeduction))
         : 0,
+      sssSalaryLoan: form.sssSalaryLoan ? Math.max(0, Number(form.sssSalaryLoan)) : 0,
+      sssCalamityLoan: form.sssCalamityLoan ? Math.max(0, Number(form.sssCalamityLoan)) : 0,
+      pagibigSalaryLoan: form.pagibigSalaryLoan ? Math.max(0, Number(form.pagibigSalaryLoan)) : 0,
+      pagibigCalamityLoan: form.pagibigCalamityLoan ? Math.max(0, Number(form.pagibigCalamityLoan)) : 0,
       // Only sent when custom values changed, so workers without custom
       // fields never touch the custom_fields column.
       ...(customChanged ? { custom } : {}),
