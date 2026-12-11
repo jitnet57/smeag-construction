@@ -255,6 +255,11 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
   // same pay week.
   const [otJump, setOtJump] = useState<{ period: PayPeriod; search: string } | null>(null);
   const [periods, setPeriods] = useState<PayPeriod[]>([]);
+  // The pay week last shown on Payroll or Payslip: the other screen opens on
+  // the same week, so the sheet and the slips always match.
+  const [payWeek, setPayWeek] = useState<PayPeriod | null>(null);
+  // Payroll → Payslip jump: the worker whose 🧾 was clicked.
+  const [slipJump, setSlipJump] = useState<string | null>(null);
   const unread = useUnreadMessages(session!.token);
   // Mobile navigation drawer (closed by default; only shown on < md screens)
   const [navOpen, setNavOpen] = useState(false);
@@ -308,8 +313,19 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
       case 'payroll':
         return (
           <Payroll
-            period={otJump?.period ?? currentPeriod}
+            period={otJump?.period ?? payWeek ?? currentPeriod}
             periods={periods}
+            onPeriodChange={setPayWeek}
+            onOpenPayslip={
+              canOpen(role, 'payslip', view, unlocked)
+                ? (period, employeeId) => {
+                    setPayWeek(period);
+                    setSlipJump(employeeId);
+                    setCurrentScreen('payslip');
+                    window.scrollTo(0, 0);
+                  }
+                : undefined
+            }
             onOpenOt={
               canOpen(role, 'extras', view, unlocked)
                 ? (period, search = '') => {
@@ -324,7 +340,14 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
       case 'report':
         return <WeeklyReport period={currentPeriod} />;
       case 'payslip':
-        return <Payslip period={currentPeriod} periods={periods} />;
+        return (
+          <Payslip
+            period={payWeek ?? currentPeriod}
+            periods={periods}
+            onPeriodChange={setPayWeek}
+            initialEmployeeId={slipJump}
+          />
+        );
       case 'extras':
         return (
           <PayExtras
@@ -369,6 +392,7 @@ function Shell({ view, onSwitchView }: { view: View; onSwitchView?: () => void }
 
   const goTo = (key: ScreenKey) => {
     setOtJump(null); // menu navigation drops the Payroll → OT jump
+    setSlipJump(null);
     setCurrentScreen(key);
     setNavOpen(false); // close the drawer after navigating on mobile
   };
