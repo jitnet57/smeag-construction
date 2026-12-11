@@ -304,6 +304,23 @@ export default function Attendance({ period }: Props) {
     const id = setInterval(() => setTick((n) => n + 1), 30_000);
     return () => clearInterval(id);
   }, []);
+  // A page left open overnight still shows yesterday: when the Manila date
+  // changes while "today" was shown, move to the new today.
+  const todayRef = useRef(manilaNow().date);
+  useEffect(() => {
+    const follow = () => {
+      const d = manilaNow().date;
+      if (d === todayRef.current) return;
+      setSelectedDate((cur) => (cur === todayRef.current ? d : cur));
+      todayRef.current = d;
+    };
+    const id = setInterval(follow, 30_000);
+    document.addEventListener('visibilitychange', follow);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', follow);
+    };
+  }, []);
   // Check-in cutoff / check-out time + grace come from Settings.
   useEffect(() => {
     api
@@ -557,6 +574,7 @@ export default function Attendance({ period }: Props) {
     }
   };
 
+  // The buttons work only on today's date; on other dates they show but are off.
   const camButtons = (row: AttendanceRow) => (
     <div className="flex flex-wrap gap-1.5">
       {ROW_KINDS.map((kind) => (
