@@ -4,7 +4,7 @@
 //   * OT hours per worker per day (replaces the attendance OT of that day)
 //   * canteen charges per worker per day, deducted every 2nd pay week
 //   * the holiday calendar (special +30% / legal +100% for workers present)
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addDays,
   attendanceTimesOf,
@@ -12,6 +12,7 @@ import {
   canteenWindowFor,
   otNightHoursOf,
   PH_HOLIDAYS,
+  weeklyPeriodFor,
 } from '@brightem/shared';
 import type {
   AttendanceRecord,
@@ -116,6 +117,13 @@ const dow = (iso: string) => DOW[new Date(iso + 'T00:00:00Z').getUTCDay()];
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 const money = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 const ekey = (empId: string, date: string) => `${empId}|${date}`;
+type Range = { from: string; to: string };
+const MAX_DAYS = 93; // longest range shown in one grid
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const localToday = () => {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+};
 
 export default function PayExtras({ period }: { period: PayPeriod | null }) {
   const { lang } = useI18n();
@@ -136,36 +144,58 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const win = useMemo(
-    () => (period && config ? canteenWindowFor(period.startDate, config) : null),
-    [period, config]
-  );
-  const otDays = useMemo(
-    () => (period ? daysFrom(period.startDate, period.endDate) : []),
-    [period]
-  );
-  const canteenDays = useMemo(() => (win ? daysFrom(win.from, win.to) : []), [win]);
+  useEffect(() => {
+    api
+      .getConfig()
+      .then(setConfig)
+      .catch((e) => alert(String(e?.message ?? e)));
+  }, []);
 
+  // Date range shown on each tab: OT / Holidays default to the current pay
+  // week, Canteen to its deduction cycle. Start and end can be typed, and
+  // ◀ ▶ (or ← →) shift the whole range a week.
+  const [ranges, setRanges] = useState<Partial<Record<Tab, Range>>>({});
+  const defaultRange = useCallback(
+    (t: Tab, at?: string): Range | null => {
+      if (t === 'canteen') {
+        if (!config) return null;
+        const w = canteenWindowFor(at ? weeklyPeriodFor(at).startDate : period!.startDate, config);
+        return { from: w.from, to: w.to };
+      }
+      if (at) {
+        const wk = weeklyPeriodFor(at);
+        return { from: wk.startDate, to: wk.endDate };
+      }
+      return period ? { from: period.startDate, to: period.endDate } : null;
+    },
+    [config, period]
+  );
+  const range = ranges[tab] ?? (period ? defaultRange(tab) : null);
+  const days = useMemo(() => (range ? daysFrom(range.from, range.to) : []), [range?.from, range?.to]);
+  // canteen deduction info for the pay week the range starts in
+  const win = useMemo(
+    () => (range && config ? canteenWindowFor(weeklyPeriodFor(range.from).startDate, config) : null),
+    [range?.from, config]
+  );
+
+  const reqRef = useRef(0);
   const load = useCallback(async () => {
-    if (!period) return;
-    const cfg = await api.getConfig();
-    const w = canteenWindowFor(period.startDate, cfg);
-    const from = w.from < period.startDate ? w.from : period.startDate;
-    const to = w.to > period.endDate ? w.to : period.endDate;
+    if (!range) return;
+    const req = ++reqRef.current;
     const [emps, att, ents, hols] = await Promise.all([
       api.getEmployees(),
-      api.getAttendance(period.id),
-      api.getDailyEntries(from, to),
+      api.getAttendanceRange(range.from, range.to),
+      api.getDailyEntries(range.from, range.to),
       api.getHolidays(),
     ]);
-    setConfig(cfg);
+    if (req !== reqRef.current) return; // range changed meanwhile
     setEmployees(emps.filter((e) => e.active));
     setAttendance(att);
     setEntries(new Map(ents.map((e) => [ekey(e.employeeId, e.date), e])));
     setHolidays(hols);
     setDraft({});
     setCDraft({});
-  }, [period]);
+  }, [range?.from, range?.to]);
 
   useEffect(() => {
     load().catch((e) => alert(String(e?.message ?? e)));
@@ -190,7 +220,7 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
     const t = Math.round(h * 60);
     return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   };
-  const checkOutAt = attendanceTimesOf(config, period?.endDate).checkOut;
+  const checkOutAt = attendanceTimesOf(config, range?.to ?? period?.endDate).checkOut;
 
   const crews = useMemo(
     () => Array.from(new Set(employees.map((e) => e.crewId))).sort(),
@@ -238,9 +268,39 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
     setDraft({});
     setCDraft({});
   };
+  // Unsaved entries when leaving (other range / tab): ask whether to save them.
+  // OK = save first (stay put if saving fails), Cancel = leave without saving.
+  const okToLeave = async () => {
+    if (!dirty) return true;
+    const yes = window.confirm(
+      L(
+        `Save ${dirty} unsaved change(s) first?\n\nOK = Save · Cancel = Don't save`,
+        `저장하지 않은 변경 ${dirty}칸이 있습니다. 저장할까요?\n\n확인 = 저장 · 취소 = 저장 안 함`
+      )
+    );
+    if (!yes) return true;
+    return save();
+  };
+  const setRange = async (next: Range) => {
+    if (!ISO.test(next.from) || !ISO.test(next.to)) return;
+    if (next.from > next.to) next = { from: next.to, to: next.from };
+    if (daysFrom(next.from, next.to).length > MAX_DAYS) {
+      alert(L(`Pick at most ${MAX_DAYS} days.`, `최대 ${MAX_DAYS}일까지 선택할 수 있습니다.`));
+      return;
+    }
+    if (range && next.from === range.from && next.to === range.to) return;
+    if (!(await okToLeave())) return;
+    setRanges((p) => ({ ...p, [tab]: next }));
+  };
+  const stepRange = (dir: -1 | 1) => {
+    if (range) setRange({ from: addDays(range.from, 7 * dir), to: addDays(range.to, 7 * dir) });
+  };
+  const today = localToday();
+  const thisWeek = defaultRange(tab, today);
+  const isThisWeek = !!range && !!thisWeek && range.from === thisWeek.from && range.to === thisWeek.to;
 
-  const save = async () => {
-    if (!dirty) return;
+  const save = async (): Promise<boolean> => {
+    if (!dirty) return true;
     const changed = new Map<string, PayDailyEntry>();
     for (const [k, txt] of Object.entries(draft)) {
       const [f, rest] = k.split(':') as [Field, string];
@@ -251,7 +311,7 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
       if (val != null && !Number.isFinite(val)) continue;
       if (f === 'otHours' && val != null && val > 24) {
         alert(L('OT hours must be 0–24.', 'OT 시간은 0~24 사이여야 합니다.'));
-        return;
+        return false;
       }
       changed.set(rest, { ...cur, [f]: val });
     }
@@ -269,8 +329,10 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
     try {
       await api.saveDailyEntries([...changed.values()]);
       await load();
+      return true;
     } catch (e) {
       alert(`${L('Save failed', '저장 실패')}: ${String((e as Error)?.message ?? e)}`);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -440,6 +502,9 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
     const cfg = { ...config, canteenCycle: { ...cycle, ...next } };
     try {
       await api.updateConfig(cfg);
+      setConfig(cfg);
+      // cycle changed: snap the canteen range back to its (new) cycle window
+      setRanges((p) => ({ ...p, canteen: undefined }));
       await load();
     } catch (e) {
       alert(`${L('Save failed', '저장 실패')}: ${String((e as Error)?.message ?? e)}`);
@@ -525,7 +590,7 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
     }
   };
   const periodHolidays = holidays.filter(
-    (h) => period && h.date >= period.startDate && h.date <= period.endDate
+    (h) => range && h.date >= range.from && h.date <= range.to
   );
   const holidaySummary = shown
     .map((e) => {
@@ -545,14 +610,79 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
     })
     .filter((x) => x.special || x.legal);
 
+  // ← / → move the range a week, unless typing in a field or a dialog is open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (openCell || hEdit) return;
+      e.preventDefault();
+      stepRange(e.key === 'ArrowLeft' ? -1 : 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   if (!period) return null;
+  const rangeLabel = range ? `${range.from} ~ ${range.to} (${days.length}${L(' days', '일')})` : '';
+
+  const rangeBar = range && (
+    <div className="flex items-center gap-1 border border-line rounded-lg px-1.5 py-1 text-sm bg-white flex-wrap">
+      <button
+        type="button"
+        className="px-2 py-1 rounded hover:bg-gray-100"
+        onClick={() => stepRange(-1)}
+        title={L('Previous week (←)', '이전 주 (←)')}
+        aria-label={L('Previous week (←)', '이전 주 (←)')}
+      >
+        ◀
+      </button>
+      <input
+        type="date"
+        value={range.from}
+        onChange={(e) => setRange({ from: e.target.value, to: range.to })}
+        className="py-1 text-sm bg-transparent"
+        title={L('Start date', '시작일')}
+        aria-label={L('Start date', '시작일')}
+      />
+      <span className="text-muted">~</span>
+      <input
+        type="date"
+        value={range.to}
+        onChange={(e) => setRange({ from: range.from, to: e.target.value })}
+        className="py-1 text-sm bg-transparent"
+        title={L('End date', '종료일')}
+        aria-label={L('End date', '종료일')}
+      />
+      <button
+        type="button"
+        className="px-2 py-1 rounded hover:bg-gray-100"
+        onClick={() => stepRange(1)}
+        title={L('Next week (→)', '다음 주 (→)')}
+        aria-label={L('Next week (→)', '다음 주 (→)')}
+      >
+        ▶
+      </button>
+      <button
+        type="button"
+        className="px-2 py-1 rounded hover:bg-gray-100 border-l border-line ml-1 disabled:opacity-40"
+        onClick={() => thisWeek && setRange(thisWeek)}
+        disabled={isThisWeek}
+        title={tab === 'canteen' ? L('Canteen cycle of this week', '이번 주가 속한 식당 공제 주기') : undefined}
+      >
+        {L('This week', '이번 주')}
+      </button>
+    </div>
+  );
 
   const tabBtn = (k: Tab, label: string) => (
     <button
       key={k}
       type="button"
-      onClick={() => {
-        if (dirty && !window.confirm(L('Discard unsaved changes?', '저장하지 않은 변경을 버릴까요?'))) return;
+      onClick={async () => {
+        if (!(await okToLeave())) return;
         resetDrafts();
         setTab(k);
       }}
@@ -572,8 +702,11 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
         {tabBtn('holidays', L('Holidays', '휴일 (Holidays)'))}
       </div>
 
+      {tab === 'holidays' && <div className="flex mb-3.5">{rangeBar}</div>}
+
       {tab !== 'holidays' && (
         <div className="flex gap-2 items-center flex-wrap mb-3.5">
+          {rangeBar}
           <select
             value={crew}
             onChange={(e) => setCrew(e.target.value)}
@@ -610,7 +743,7 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
       {tab === 'ot' && (
         <div className="panel">
           <h3 className="text-sm font-bold text-dark mb-1">
-            {L("Worker's overtime", '인부 초과근무')} — {period.label}
+            {L("Worker's overtime", '인부 초과근무')} — {rangeLabel}
           </h3>
           <p className="text-xs text-muted mb-3">
             {L(
@@ -618,14 +751,14 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
               `OT는 인부별 퇴근(PM OUT) 시각으로 자동 책정됩니다: ${checkOutAt} 이후 근무시간, 30분 단위 내림(회색 = 퇴근시각 기준값, 칸에 마우스를 올리면 퇴근시각 표시). 직접 입력하면 그날 값을 대체합니다. OT 수당 = 일당 ÷ ${config?.standardHoursPerDay ?? 8} × 시간 × ${config?.overtime.regularDay ?? 1.25}.`
             )}
           </p>
-          {grid('otHours', otDays)}
+          {grid('otHours', days)}
         </div>
       )}
 
       {tab === 'canteen' && win && (
         <div className="panel">
           <h3 className="text-sm font-bold text-dark mb-1">
-            {L('Canteen debt', '식당 외상')} — {win.from} ~ {win.to}
+            {L('Canteen debt', '식당 외상')} — {rangeLabel}
           </h3>
           <div
             className={`text-sm rounded-lg px-3 py-2 mb-3 ${
@@ -634,12 +767,12 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
           >
             {win.deduct
               ? L(
-                  `This pay week (${period.label}) deducts these ${cycle.cycleWeeks} weeks of canteen charges from pay.`,
-                  `이번 급여주(${period.label})에 위 ${cycle.cycleWeeks}주치 식당비가 급여에서 공제됩니다.`
+                  `The pay week ${weeklyPeriodFor(range!.from).label} deducts the ${cycle.cycleWeeks} weeks ${win.from} ~ ${win.to} of canteen charges from pay.`,
+                  `${weeklyPeriodFor(range!.from).label} 급여주에 ${win.from} ~ ${win.to} (${cycle.cycleWeeks}주치) 식당비가 급여에서 공제됩니다.`
                 )
               : L(
-                  `No canteen deduction this week. Charges are deducted together in the pay week starting ${win.deductWeekStart}.`,
-                  `이번 주는 식당비 공제가 없습니다. ${win.deductWeekStart} 시작 급여주에 합산 공제됩니다.`
+                  `No canteen deduction in the pay week ${weeklyPeriodFor(range!.from).label}. Charges of ${win.from} ~ ${win.to} are deducted together in the pay week starting ${win.deductWeekStart}.`,
+                  `${weeklyPeriodFor(range!.from).label} 급여주에는 식당비 공제가 없습니다. ${win.from} ~ ${win.to} 식당비는 ${win.deductWeekStart} 시작 급여주에 합산 공제됩니다.`
                 )}
           </div>
           <div className="flex gap-3 items-center flex-wrap text-sm mb-3">
@@ -674,7 +807,7 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
               '칸을 클릭하면 개별 구매 금액을 보고 추가할 수 있습니다. 칸에는 합계가 표시됩니다.'
             )}
           </p>
-          {grid('canteen', canteenDays)}
+          {grid('canteen', days)}
         </div>
       )}
 
@@ -841,7 +974,7 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
                     </tr>
                   )}
                   {holidays.map((h) => {
-                    const inWeek = h.date >= period.startDate && h.date <= period.endDate;
+                    const inWeek = !!range && h.date >= range.from && h.date <= range.to;
                     const rowCls = `${h.kind === 'legal' ? 'bg-red-50' : 'bg-yellow-50'} ${
                       inWeek ? 'font-bold shadow-[inset_4px_0_0_#2563eb]' : ''
                     }`;
@@ -923,7 +1056,7 @@ export default function PayExtras({ period }: { period: PayPeriod | null }) {
 
           <div className="panel">
             <h3 className="text-sm font-bold text-dark mb-3">
-              {L('Summary of holidays', '휴일 수당 요약')} — {period.label}
+              {L('Summary of holidays', '휴일 수당 요약')} — {rangeLabel}
             </h3>
             {periodHolidays.length === 0 ? (
               <p className="text-sm text-muted">

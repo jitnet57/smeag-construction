@@ -15,6 +15,7 @@ import type {
   PayslipResult,
   PayrollConfig,
 } from '@brightem/shared';
+import { addDays, weeklyPeriodFor } from '@brightem/shared';
 import { localApi } from './localApi';
 import { supabaseApi, type TrashItem } from './supabaseApi';
 
@@ -466,6 +467,8 @@ function byEmployee<T extends { employeeId: string }>(rows: T[], ids: Set<string
 // Payroll week navigation: open a pay week that isn't stored yet.
 interface PeriodNav {
   ensurePeriod(p: PayPeriod): Promise<PayPeriod>;
+  /** Attendance dated from..to (inclusive), across pay weeks. */
+  getAttendanceRange(from: string, to: string): Promise<AttendanceRecord[]>;
 }
 
 interface AttendanceAllCrews {
@@ -536,6 +539,20 @@ export const api: typeof baseApi & AttendanceAllCrews & TrashBin & CrewAdmin & P
   async getAttendance(period: string) {
     const [rows, ids] = await Promise.all([baseApi.getAttendance(period), scopedIds()]);
     return byEmployee(rows, ids);
+  },
+  async getAttendanceRange(from: string, to: string) {
+    let rows: AttendanceRecord[];
+    if (USE_SUPABASE) rows = await supabaseApi.getAttendanceRange(from, to);
+    else if (USE_LOCAL) rows = await localApi.getAttendanceRange(from, to);
+    else {
+      // Express API only serves whole pay weeks: fetch each week touched.
+      const ids = new Set<string>();
+      for (let d = from; d <= to; d = addDays(d, 7)) ids.add(weeklyPeriodFor(d).id);
+      ids.add(weeklyPeriodFor(to).id);
+      const weeks = await Promise.all([...ids].map((id) => baseApi.getAttendance(id)));
+      rows = weeks.flat().filter((r) => r.date >= from && r.date <= to);
+    }
+    return byEmployee(rows, await scopedIds());
   },
   async getPayroll(period: string) {
     const [rows, ids] = await Promise.all([baseApi.getPayroll(period), scopedIds()]);

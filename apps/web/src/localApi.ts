@@ -254,6 +254,11 @@ export const localApi = {
   async getAttendance(period: string): Promise<AttendanceRecord[]> {
     return attendanceForPeriod(period);
   },
+  async getAttendanceRange(from: string, to: string): Promise<AttendanceRecord[]> {
+    return attendance
+      .filter((r) => r.date >= from && r.date <= to)
+      .sort((a, b) => a.date.localeCompare(b.date));
+  },
   async updateAttendance(records: AttendanceRecord[], opts?: { unlock?: boolean; lockedPartial?: boolean }): Promise<void> {
     for (const rec of records) {
       const idx = attendance.findIndex(

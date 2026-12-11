@@ -439,6 +439,18 @@ export const supabaseApi = {
     return (await periodById(p.id)) ?? p;
   },
 
+  /** Attendance rows dated from..to (inclusive), any pay week. */
+  async getAttendanceRange(from: string, to: string): Promise<AttendanceRecord[]> {
+    const { data, error } = await sb()
+      .from('attendance')
+      .select('*')
+      .gte('date', from)
+      .lte('date', to)
+      .order('date', { ascending: true });
+    if (error) throw error;
+    return (data ?? []).map(toAttendance);
+  },
+
   async getAttendance(period: string): Promise<AttendanceRecord[]> {
     const p = await periodById(period);
     if (!p) return [];
