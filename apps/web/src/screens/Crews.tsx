@@ -80,27 +80,41 @@ export default function Crews(): JSX.Element {
   const loginOf = (crewId: string) =>
     accounts.find((a) => a.role === 'team_leader' && a.active && a.crewId === crewId) ?? null;
 
-  // Create or change a crew's 4-digit login code.
-  const setCode = async (c: Crew) => {
+  // Crew login editor: 4-digit code and/or password of the team-leader account.
+  const [login, setLogin] = useState<{ crew: Crew; code: string; password: string } | null>(null);
+  const openLogin = (c: Crew) => {
     const acc = loginOf(c.id);
-    const raw = window.prompt(
-      t('crew.codePrompt').replace('{name}', c.name),
-      acc ? phoneLast4(acc.phone) : ''
-    );
-    if (raw == null) return;
-    const code = raw.trim();
-    if (!/^\d{4}$/.test(code)) {
+    setLogin({ crew: c, code: acc ? phoneLast4(acc.phone) : '', password: '' });
+  };
+
+  const saveLogin = async () => {
+    if (!login) return;
+    const c = login.crew;
+    const acc = loginOf(c.id);
+    const code = login.code.trim();
+    const password = login.password;
+    if (code && !/^\d{4}$/.test(code)) {
       alert(t('crew.codeInvalid'));
+      return;
+    }
+    if (password && password.length < 6) {
+      alert(t('acct.pwShort'));
+      return;
+    }
+    if (!acc && !code && !password) {
+      alert(t('crew.loginNeedOne'));
       return;
     }
     const username = acc?.username ?? loginUser(c.id);
     if (
+      code &&
       accounts.some((a) => a.active && a.username !== username && phoneLast4(a.phone) === code)
     ) {
       alert(t('acct.phoneDup'));
       return;
     }
     const existing = acc ?? accounts.find((a) => a.username === username);
+    setSaving(true);
     try {
       await authApi.save(token, {
         username,
@@ -108,13 +122,16 @@ export default function Crews(): JSX.Element {
         role: 'team_leader',
         crewId: c.id,
         phone: code,
-        // new account: a random password (only the code is used); existing: keep it
-        password: existing ? '' : randomPw(),
+        // blank: existing keeps its password; a new account gets a random one
+        password: password || (existing ? '' : randomPw()),
         active: true,
       });
+      setLogin(null);
       load();
     } catch (e) {
       alert(`${t('crew.error')}\n${(e as Error).message ?? e}`);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -144,6 +161,40 @@ export default function Crews(): JSX.Element {
       load();
     } catch {
       alert(t('crew.error'));
+    }
+  };
+
+  // Quick "add worker to this crew" (full details stay on the Employees screen).
+  const [worker, setWorker] = useState<{
+    crew: Crew;
+    name: string;
+    nickname: string;
+    position: Employee['position'];
+    rate: string;
+  } | null>(null);
+
+  const saveWorker = async () => {
+    if (!worker) return;
+    const name = worker.name.trim();
+    if (!name) {
+      alert(t('emp.nameRequired'));
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.createEmployee({
+        name,
+        nickname: worker.nickname.trim() || undefined,
+        crewId: worker.crew.id,
+        position: worker.position,
+        ratePerDay: Math.max(0, Math.floor(Number(worker.rate) || 0)),
+      });
+      setWorker(null);
+      load();
+    } catch {
+      alert(t('emp.addError'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -215,6 +266,145 @@ export default function Crews(): JSX.Element {
         </div>
       )}
 
+      {worker && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => !saving && setWorker(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="mb-4 text-base font-bold text-dark">
+              {t('emp.addTitle')} <span className="ml-1 crewtag">{worker.crew.id}</span>
+            </h3>
+            <div className="space-y-3">
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-muted">{t('emp.thName')}</span>
+                <input
+                  autoFocus
+                  value={worker.name}
+                  placeholder="DELA CRUZ , JUAN"
+                  onChange={(e) => setWorker({ ...worker, name: e.target.value })}
+                  className={inputCls}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-muted">{t('emp.fNickname')}</span>
+                <input
+                  value={worker.nickname}
+                  onChange={(e) => setWorker({ ...worker, nickname: e.target.value })}
+                  className={inputCls}
+                />
+              </label>
+              <div className="flex gap-2">
+                <label className="block flex-1">
+                  <span className="mb-1 block text-xs font-semibold text-muted">{t('emp.thPosition')}</span>
+                  <select
+                    value={worker.position}
+                    onChange={(e) =>
+                      setWorker({ ...worker, position: e.target.value as Employee['position'] })
+                    }
+                    className={inputCls}
+                  >
+                    <option value="SKILLED">SKILLED</option>
+                    <option value="LABOR">LABOR</option>
+                  </select>
+                </label>
+                <label className="block flex-1">
+                  <span className="mb-1 block text-xs font-semibold text-muted">{t('emp.fRate')}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={worker.rate}
+                    onChange={(e) => setWorker({ ...worker, rate: e.target.value })}
+                    onKeyDown={(e) => e.key === 'Enter' && saveWorker()}
+                    className={inputCls}
+                  />
+                </label>
+              </div>
+              <p className="text-xs text-muted">{t('crew.addWorkerNote')}</p>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                className="rounded-lg border border-line px-4 py-2 text-sm"
+                disabled={saving}
+                onClick={() => setWorker(null)}
+              >
+                {t('emp.cancel')}
+              </button>
+              <button className="btn" disabled={saving} onClick={saveWorker}>
+                {saving ? t('emp.saving') : t('emp.save')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {login && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => !saving && setLogin(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="mb-4 text-base font-bold text-dark">
+              {t('crew.loginTitle').replace('{name}', login.crew.name)}
+            </h3>
+            <div className="space-y-3">
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-muted">{t('auth.username')}</span>
+                <input
+                  readOnly
+                  value={loginOf(login.crew.id)?.username ?? loginUser(login.crew.id)}
+                  className={`${inputCls} bg-gray-50 text-muted`}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-muted">{t('crew.codeLabel')}</span>
+                <input
+                  autoFocus
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={login.code}
+                  onChange={(e) => setLogin({ ...login, code: e.target.value.replace(/\D/g, '') })}
+                  className={`${inputCls} font-mono tracking-widest`}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-muted">
+                  {loginOf(login.crew.id) ? t('acct.newPassword') : t('crew.pwLabel')}
+                </span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={login.password}
+                  placeholder={loginOf(login.crew.id) ? t('acct.keepPassword') : t('crew.pwNew')}
+                  onChange={(e) => setLogin({ ...login, password: e.target.value })}
+                  onKeyDown={(e) => e.key === 'Enter' && saveLogin()}
+                  className={inputCls}
+                />
+                <span className="mt-1 block text-xs text-muted">{t('acct.pwShort')}</span>
+              </label>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                className="rounded-lg border border-line px-4 py-2 text-sm"
+                disabled={saving}
+                onClick={() => setLogin(null)}
+              >
+                {t('emp.cancel')}
+              </button>
+              <button className="btn" disabled={saving} onClick={saveLogin}>
+                {saving ? t('emp.saving') : t('emp.save')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="panel">
         <h3 className="text-sm font-bold text-dark mb-3">
           {t('crew.listTitle')} ({crews.length})
@@ -259,7 +449,7 @@ export default function Crews(): JSX.Element {
                                 </span>
                                 <span className="text-xs text-muted">{loginOf(c.id)!.username}</span>
                                 <button
-                                  onClick={() => setCode(c)}
+                                  onClick={() => openLogin(c)}
                                   className="rounded-lg border border-line px-2 py-0.5 text-xs font-semibold text-primary hover:bg-gray-50"
                                 >
                                   {t('emp.edit')}
@@ -273,7 +463,7 @@ export default function Crews(): JSX.Element {
                               </>
                             ) : (
                               <button
-                                onClick={() => setCode(c)}
+                                onClick={() => openLogin(c)}
                                 className="rounded-lg border border-line px-2 py-0.5 text-xs font-semibold text-primary hover:bg-gray-50"
                               >
                                 {t('crew.codeCreate')}
@@ -286,6 +476,14 @@ export default function Crews(): JSX.Element {
                     {editable && (
                       <td className="text-center">
                         <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            onClick={() =>
+                              setWorker({ crew: c, name: '', nickname: '', position: 'SKILLED', rate: '582' })
+                            }
+                            className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-primary hover:bg-gray-50"
+                          >
+                            {t('crew.addWorker')}
+                          </button>
                           <button
                             onClick={() => setForm({ id: c.id, name: c.name, foreman: c.foreman ?? '' })}
                             className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-primary hover:bg-gray-50"
