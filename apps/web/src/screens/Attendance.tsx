@@ -487,6 +487,8 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
   // check-out still work: the server lets only those times change there.
   const openWhenLocked = (kind: AttendancePhotoKind) =>
     kind === 'break_in' || kind === 'break_out' || kind === 'check_out';
+  const checkoutTooEarly = (row: AttendanceRow) =>
+    isToday && !checkedIn(row) && now.hour < BREAK_START;
   const camDisabled = (row: AttendanceRow, kind: AttendancePhotoKind) =>
     gpsState !== 'ok' ||
     (    EXTRA_FIELD[kind]
@@ -494,6 +496,9 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
       : !isToday || (isLocked(row) && !openWhenLocked(kind)) || saving.has(row.employee.id) || checkedOut(row)
       || (kind === 'check_in' && (amInLocked || checkedIn(row)))
       || (kind === 'check_out' && pmOutLocked)
+      // A morning Check out with no Check in is a mis-tap (meant Check in): it
+      // would end the worker's day and turn every button off.
+      || (kind === 'check_out' && checkoutTooEarly(row))
       // Lunch out is on even without a Lunch in; off only once it is recorded.
       || (kind === 'break_out' && row.breakOut != null));
   const camTitle = (row: AttendanceRow, kind: AttendancePhotoKind) =>
@@ -506,6 +511,7 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
       : kind === 'check_in' && amInLocked ? checkinMsg('att.checkinLocked')
       : kind === 'check_in' && checkedIn(row) ? t('att.alreadyCheckedIn')
       : kind === 'check_out' && pmOutLocked ? checkoutMsg('att.checkoutLocked')
+      : kind === 'check_out' && checkoutTooEarly(row) ? t('att.checkInFirst').replace('{time}', hourClock(BREAK_START))
       : kind === 'check_out' && checkedOut(row) ? t('att.alreadyCheckedOut') : undefined;
   // A past day with a check-in but no check-out: shown as "check needed".
   const noCheckout = (row: AttendanceRow) =>
@@ -1054,7 +1060,7 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
             <div key={row.employee.id} className="bg-white border border-line rounded-xl p-3 shadow-sm">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="font-bold text-sm text-dark truncate">
+                  <div className="font-bold text-sm text-dark break-words">
                     {n + 1}. {nameButton(row.employee, row.employee.name)}
                   </div>
                   <div className="text-xs text-muted truncate">{row.employee.position}{crewTag(row.employee)}</div>

@@ -221,6 +221,7 @@ const DICT = {
   'att.gpsRetry': { en: 'Try again', ko: '다시 확인' },
   'att.gpsTooFarServer': { en: 'Not saved: this phone was too far from the site.', ko: '저장되지 않았습니다: 현장에서 너무 멀리 떨어져 있습니다.' },
   'att.alreadyCheckedOut': { en: 'Already checked out today.', ko: '오늘은 이미 체크아웃했습니다.' },
+  'att.checkInFirst': { en: 'Check in first. Check out opens without a check-in only from {time}.', ko: '먼저 체크인하세요. 체크인 없이 체크아웃은 {time}부터 가능합니다.' },
   'att.pinTitle': { en: 'Unlock time editing', ko: '시간 수정 잠금 해제' },
   'att.pinHint': { en: 'Enter the 4 digits you log in with.', ko: '로그인할 때 쓰는 4자리를 입력하세요.' },
   'att.pinWrong': { en: 'Wrong 4 digits.', ko: '4자리가 맞지 않습니다.' },
