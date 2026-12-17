@@ -238,6 +238,8 @@ export interface PayrollConfig {
   canteenCycle?: CanteenCycle;
   /** Work site for GPS check-in / check-out (Settings → Site location). Unset = GPS on, no distance limit. */
   siteLocation?: SiteLocation;
+  /** GPS check off for one Manila date (Attendance → Unlock GPS for today, Carlo / admins). */
+  gpsUnlock?: { date: string; by?: string } | null;
   // deductions the employer applies per-employee (loans, cash advance, canteen)
   // are supplied per payroll run, not in global config.
 }

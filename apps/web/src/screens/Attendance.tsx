@@ -386,16 +386,30 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
       document.removeEventListener('visibilitychange', follow);
     };
   }, []);
-  // Check-in cutoff / check-out time + grace come from Settings.
+  // Check-in cutoff / check-out time + grace come from Settings. Read again
+  // every 30 s and when the page is shown, so a GPS unlock by Carlo reaches
+  // every phone.
+  const [gpsUnlock, setGpsUnlockState] = useState<{ date: string; by?: string } | null>(null);
+  const [cfgKey, setCfgKey] = useState(0);
   useEffect(() => {
     api
       .getConfig()
       .then((cfg) => {
         setAttendanceTimes(cfg);
         setSite(siteOf(cfg));
+        setGpsUnlockState(cfg.gpsUnlock ?? null);
         setTick((n) => n + 1);
       })
       .catch(() => {});
+  }, [cfgKey]);
+  useEffect(() => {
+    const again = () => document.visibilityState === 'visible' && setCfgKey((n) => n + 1);
+    const id = setInterval(again, 30_000);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', again);
+    };
   }, []);
   // The schedule in effect on the selected date (Settings → Work schedule).
   const attTimes = getAttendanceTimes(selectedDate);
@@ -457,6 +471,24 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
   const isLocked = (_row: AttendanceRow) => false;
   const now = manilaNow();
   const isToday = selectedDate === now.date;
+  // GPS check turned off for today by Carlo / an admin (Unlock GPS for today):
+  // the buttons work with location off or blocked, and no distance limit.
+  const gpsUnlocked = gpsUnlock?.date === now.date;
+  const gpsOk = gpsState === 'ok' || gpsUnlocked;
+  const [gpsUnlockBusy, setGpsUnlockBusy] = useState(false);
+  const toggleGpsUnlock = async (unlock: boolean) => {
+    if (!unlock && !confirm(t('att.gpsLockConfirm'))) return;
+    setGpsUnlockBusy(true);
+    try {
+      await api.setGpsUnlock(unlock);
+      setGpsUnlockState(unlock ? { date: now.date, by: session?.displayName } : null);
+      setCfgKey((n) => n + 1);
+    } catch (e) {
+      alert(String((e as Error)?.message ?? e));
+    } finally {
+      setGpsUnlockBusy(false);
+    }
+  };
   const BREAK_START = hhmmToHour(attTimes.lunchStart ?? '12:00');
   const BREAK_END = hhmmToHour(attTimes.lunchEnd ?? '13:00');
   const breakTime = isToday && now.hour >= BREAK_START && now.hour < BREAK_END;
@@ -490,7 +522,7 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
   const checkoutTooEarly = (row: AttendanceRow) =>
     isToday && !checkedIn(row) && now.hour < BREAK_START;
   const camDisabled = (row: AttendanceRow, kind: AttendancePhotoKind) =>
-    gpsState !== 'ok' ||
+    !gpsOk ||
     (    EXTRA_FIELD[kind]
       ? !isToday || isLocked(row) || saving.has(row.employee.id) || extraBlocked(row, kind)
       : !isToday || (isLocked(row) && !openWhenLocked(kind)) || saving.has(row.employee.id) || checkedOut(row)
@@ -503,7 +535,7 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
       || (kind === 'break_out' && row.breakOut != null));
   const camTitle = (row: AttendanceRow, kind: AttendancePhotoKind) =>
     !isToday ? t('att.camOnlyToday')
-      : gpsState !== 'ok' ? t(gpsState === 'denied' ? 'att.gpsDenied' : gpsState === 'checking' ? 'att.gpsChecking' : 'att.gpsOff')
+      : !gpsOk ? t(gpsState === 'denied' ? 'att.gpsDenied' : gpsState === 'checking' ? 'att.gpsChecking' : 'att.gpsOff')
       : isLocked(row) ? undefined
       : EXTRA_FIELD[kind] ? (
         extraDone(row, kind) ? t('att.alreadyDone') : undefined)
@@ -659,9 +691,14 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
   const openCamera = async (row: AttendanceRow, kind: AttendancePhotoKind) => {
     unlockSound(); // phones only allow sound that starts from a tap
     const employeeId = row.employee.id;
+    const recent = lastFixRef.current;
+    // GPS unlocked for today: no GPS needed; a recent reading still goes with it.
+    if (gpsUnlocked) {
+      setCamera({ employeeId, kind, gps: recent && Date.now() - recent.at < 60_000 ? withDistance(recent.fix, site) : undefined });
+      return;
+    }
     // A reading from the watcher in the last 10 s is used; else a fresh one.
     let fix: GpsFix;
-    const recent = lastFixRef.current;
     if (recent && Date.now() - recent.at < 10_000) {
       fix = withDistance(recent.fix, site);
     } else {
@@ -1030,12 +1067,27 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
         <h3 className="text-sm font-bold text-dark mb-3">
           {t('att.timeEntryTitle')}
         </h3>
-        {isToday && gpsState !== 'ok' && (
-          <div className="flex flex-wrap items-center gap-2 text-sm font-bold rounded-lg px-3 py-2 mb-3 bg-red-50 text-red-700">
-            📍 {t(gpsState === 'denied' ? 'att.gpsDenied' : gpsState === 'checking' ? 'att.gpsChecking' : 'att.gpsOff')}
-            {gpsState !== 'checking' && (
+        {isToday && gpsUnlocked && (
+          <div className="flex flex-wrap items-center gap-2 text-sm font-bold rounded-lg px-3 py-2 mb-3 bg-amber-50 text-amber-800">
+            🔓 {t('att.gpsUnlockedBanner').replace('{by}', gpsUnlock?.by ?? '—')}
+            {override && (
+              <button className="btn ghost !py-1 !px-2 text-xs" disabled={gpsUnlockBusy} onClick={() => toggleGpsUnlock(false)}>
+                🔒 {t('att.gpsLockAgain')}
+              </button>
+            )}
+          </div>
+        )}
+        {isToday && !gpsUnlocked && (gpsState !== 'ok' || override) && (
+          <div className={`flex flex-wrap items-center gap-2 text-sm font-bold rounded-lg px-3 py-2 mb-3 ${gpsState !== 'ok' ? 'bg-red-50 text-red-700' : 'bg-gray-50 text-muted'}`}>
+            {gpsState !== 'ok' && <>📍 {t(gpsState === 'denied' ? 'att.gpsDenied' : gpsState === 'checking' ? 'att.gpsChecking' : 'att.gpsOff')}</>}
+            {gpsState !== 'ok' && gpsState !== 'checking' && (
               <button className="btn ghost !py-1 !px-2 text-xs" onClick={() => { setGpsState('checking'); setGpsRetry((n) => n + 1); }}>
                 {t('att.gpsRetry')}
+              </button>
+            )}
+            {override && (
+              <button className="btn !py-1 !px-2 text-xs" disabled={gpsUnlockBusy} onClick={() => toggleGpsUnlock(true)}>
+                🔓 {t('att.gpsUnlockToday')}
               </button>
             )}
           </div>

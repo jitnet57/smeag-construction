@@ -503,6 +503,8 @@ interface TrashBin {
   getTrash(): Promise<TrashItem[]>;
   restoreTrash(id: number): Promise<void>;
   purgeTrash(id?: number): Promise<void>;
+  /** Attendance GPS check off / on for today (Carlo / admins). */
+  setGpsUnlock(unlock: boolean): Promise<void>;
 }
 export type { TrashItem };
 
@@ -521,6 +523,10 @@ export const api: typeof baseApi & AttendanceAllCrews & TrashBin & CrewAdmin & P
   getTrash: USE_SUPABASE ? supabaseApi.getTrash : async () => [],
   restoreTrash: USE_SUPABASE ? supabaseApi.restoreTrash : noTrash,
   purgeTrash: USE_SUPABASE ? supabaseApi.purgeTrash : noTrash,
+  setGpsUnlock: USE_SUPABASE ? supabaseApi.setGpsUnlock : async (unlock: boolean) => {
+    const cfg = await baseApi.getConfig();
+    await baseApi.updateConfig({ ...cfg, gpsUnlock: unlock ? { date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date()) } : null });
+  },
   async getAttendanceRoster() {
     const emps = USE_SUPABASE
       ? await supabaseApi.getAttendanceRoster()

@@ -1170,6 +1170,12 @@ export const supabaseApi = {
     }));
   },
 
+  /** Turn the attendance GPS check off (true) / on (false) for today. */
+  async setGpsUnlock(unlock: boolean): Promise<void> {
+    const { error } = await sb().rpc('app_set_gps_unlock', { p_unlock: unlock });
+    if (error) throw error;
+  },
+
   async restoreTrash(id: number): Promise<void> {
     const { error } = await sb().rpc('app_trash_restore', { p_id: id });
     if (error) throw error;
