@@ -36,8 +36,12 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
     setPeriod((cur) => cur ?? initialPeriod);
   }, [initialPeriod]);
   const [dateInput, setDateInput] = useState(initialPeriod?.startDate ?? '');
+  // The date box shows the week's start, except while it is being typed in:
+  // snapping it mid-typing would change the month / day under the cursor.
+  const dateBoxRef = useRef<HTMLInputElement>(null);
+  const dateBoxFocused = () => !!dateBoxRef.current && document.activeElement === dateBoxRef.current;
   useEffect(() => {
-    if (period) setDateInput(period.startDate);
+    if (period && !dateBoxFocused()) setDateInput(period.startDate);
   }, [period]);
   const onPeriodChangeRef = useRef(onPeriodChange);
   onPeriodChangeRef.current = onPeriodChange;
@@ -49,19 +53,30 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
 
   // Go to the Friday–Thursday pay week containing `date`. Uses the stored
   // period when it exists, otherwise opens it first.
+  // Only the latest jump counts: typing a date fires a change per segment
+  // (year / month / day), and an earlier jump still waiting on ensurePeriod
+  // must not land after a later one. Once the date box is left it shows
+  // the shown week's start again (onBlur).
+  const goSeqRef = useRef(0);
   const goToDate = useCallback(
     async (date: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date))) return;
+      const seq = ++goSeqRef.current;
       const wk = weeklyPeriodFor(date);
       const known =
         periods.find((p) => p.startDate <= date && date <= p.endDate) ??
         periods.find((p) => p.id === wk.id);
-      if (known) return setPeriod(known);
-      try {
-        setPeriod(await api.ensurePeriod(wk));
-      } catch {
-        setPeriod(wk);
+      let next: PayPeriod = known ?? wk;
+      if (!known) {
+        try {
+          next = await api.ensurePeriod(wk);
+        } catch {
+          next = wk;
+        }
       }
+      if (seq !== goSeqRef.current) return;
+      setPeriod(next);
+      if (!dateBoxFocused()) setDateInput(next.startDate);
     },
     [periods]
   );
@@ -273,6 +288,11 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
           } as PayslipResult,
         ];
 
+  // A worker's number: its place in the whole week's list (as on the payslip),
+  // kept the same when the crew filter or search hides other rows.
+  const rowNoMap = new Map(payslips.map((p, i) => [p.employeeId, i + 1]));
+  const rowNo = (slip: PayslipResult, idx: number) => rowNoMap.get(slip.employeeId) ?? idx + 1;
+
   // --- Actions --------------------------------------------------------------
   const amt = (slip: PayslipResult, kind: 'e' | 'd', key: string) =>
     (kind === 'e'
@@ -434,8 +454,10 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
             {t('pay.thisWeek')}
           </button>
           <input
+            ref={dateBoxRef}
             type="date"
             value={dateInput}
+            onBlur={() => period && setDateInput(period.startDate)}
             onChange={(e) => {
               setDateInput(e.target.value);
               goToDate(e.target.value);
@@ -506,7 +528,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-bold text-sm text-dark truncate">
-                      {idx + 1}. {emp?.name ?? slip.employeeId}
+                      {rowNo(slip, idx)}. {emp?.name ?? slip.employeeId}
                       {onOpenPayslip && period && payslips.length > 0 && (
                         <button
                           type="button"
@@ -596,7 +618,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                     setDetail(slip);
                   }}
                 >
-                  <td>{idx + 1}</td>
+                  <td>{rowNo(slip, idx)}</td>
                   <td className="freeze-col">
                     {empMap.get(slip.employeeId)?.name ?? slip.employeeId}
                     {onOpenPayslip && period && payslips.length > 0 && (

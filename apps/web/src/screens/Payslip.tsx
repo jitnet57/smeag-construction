@@ -21,6 +21,8 @@ const ALL_CREWS = '__ALL__';
 interface PrintItem {
   emp: Employee;
   slip: PayslipResult;
+  /** The worker's row number in the Payroll sheet for this week. */
+  no?: number;
 }
 
 function chunk<T>(arr: T[], n: number): T[][] {
@@ -44,18 +46,28 @@ function todayStr(): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+// Row numbers as the Payroll sheet lists them: the order of api.getPayroll.
+export function payrollNumbers(rows: PayslipResult[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  rows.forEach((r, i) => (out[r.employeeId] = i + 1));
+  return out;
+}
+
 const peso = (n: number) => `₱ ${n.toLocaleString()}`;
 
 function SlipCard({
   emp,
   slip,
   period,
+  no,
   compact,
   onOpen,
 }: {
   emp: Employee;
   slip: PayslipResult;
   period: PayPeriod | null;
+  /** Row number in the Payroll sheet (same week), shown like the Excel slip. */
+  no?: number;
   compact?: boolean;
   // Clicking an amount opens the detail breakdown (key = the clicked line).
   onOpen?: (lineKey?: string) => void;
@@ -76,7 +88,8 @@ function SlipCard({
       </button>
     );
   };
-  const workerNo = emp.idNo?.trim() || '—';
+  // The worker's number on the Payroll sheet (1, 2, 3 … as listed there).
+  const workerNo = no ? String(no) : '—';
   // Overtime hours for the period (engine meta, else the OT earnings line).
   const otHours =
     slip.meta?.totalOtHours ?? slip.earnings.find((l) => l.key === 'otRegular')?.qty ?? 0;
@@ -211,8 +224,12 @@ export default function Payslip({ period: initialPeriod, periods, onPeriodChange
     setPeriod((cur) => cur ?? initialPeriod);
   }, [initialPeriod]);
   const [dateInput, setDateInput] = useState(initialPeriod?.startDate ?? '');
+  // The date box shows the week's start, except while it is being typed in:
+  // snapping it mid-typing would change the month / day under the cursor.
+  const dateBoxRef = useRef<HTMLInputElement>(null);
+  const dateBoxFocused = () => !!dateBoxRef.current && document.activeElement === dateBoxRef.current;
   useEffect(() => {
-    if (period) setDateInput(period.startDate);
+    if (period && !dateBoxFocused()) setDateInput(period.startDate);
   }, [period]);
   const onPeriodChangeRef = useRef(onPeriodChange);
   onPeriodChangeRef.current = onPeriodChange;
@@ -222,19 +239,30 @@ export default function Payslip({ period: initialPeriod, periods, onPeriodChange
 
   // Go to the Friday–Thursday pay week containing `date`. Uses the stored
   // period when it exists, otherwise opens it first.
+  // Only the latest jump counts: typing a date fires a change per segment
+  // (year / month / day), and an earlier jump still waiting on ensurePeriod
+  // must not land after a later one. Once the date box is left it shows
+  // the shown week's start again (onBlur).
+  const goSeqRef = useRef(0);
   const goToDate = useCallback(
     async (date: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date))) return;
+      const seq = ++goSeqRef.current;
       const wk = weeklyPeriodFor(date);
       const known =
         periods.find((p) => p.startDate <= date && date <= p.endDate) ??
         periods.find((p) => p.id === wk.id);
-      if (known) return setPeriod(known);
-      try {
-        setPeriod(await api.ensurePeriod(wk));
-      } catch {
-        setPeriod(wk);
+      let next: PayPeriod = known ?? wk;
+      if (!known) {
+        try {
+          next = await api.ensurePeriod(wk);
+        } catch {
+          next = wk;
+        }
       }
+      if (seq !== goSeqRef.current) return;
+      setPeriod(next);
+      if (!dateBoxFocused()) setDateInput(next.startDate);
     },
     [periods]
   );
@@ -251,6 +279,8 @@ export default function Payslip({ period: initialPeriod, periods, onPeriodChange
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   // Payslips fetched for the current period, keyed by employee id.
   const [slips, setSlips] = useState<Record<string, PayslipResult>>({});
+  // Each worker's row number in the Payroll sheet for this week.
+  const [rowNo, setRowNo] = useState<Record<string, number>>({});
   const [selectedCrew, setSelectedCrew] = useState(ALL_CREWS);
   const [printSlips, setPrintSlips] = useState<PrintItem[] | null>(null);
   const [batchLoading, setBatchLoading] = useState(false);
@@ -378,9 +408,11 @@ export default function Payslip({ period: initialPeriod, periods, onPeriodChange
     const next: Record<string, PayslipResult> = {};
     rows.forEach((r) => (next[r.employeeId] = r));
     setSlips(next);
+    setRowNo(payrollNumbers(rows));
   }, [period]);
   useEffect(() => {
     setSlips({});
+    setRowNo({});
     setLoading(true);
     loadSlips()
       .catch(() => undefined)
@@ -395,7 +427,7 @@ export default function Payslip({ period: initialPeriod, periods, onPeriodChange
 
   const loadedSelected: PrintItem[] = selectedEmployees
     .filter((e) => slips[e.id])
-    .map((e) => ({ emp: e, slip: slips[e.id] }));
+    .map((e) => ({ emp: e, slip: slips[e.id], no: rowNo[e.id] }));
 
   const printSelected = () => {
     if (loadedSelected.length) setPrintSlips(loadedSelected);
@@ -408,9 +440,10 @@ export default function Payslip({ period: initialPeriod, periods, onPeriodChange
       // fresh numbers for printing
       const rows = await api.getPayroll(period.id);
       const byId = new Map(rows.map((r) => [r.employeeId, r]));
+      const nos = payrollNumbers(rows);
       const items = visibleEmployees
         .filter((e) => byId.has(e.id))
-        .map((e) => ({ emp: e, slip: byId.get(e.id)! }));
+        .map((e) => ({ emp: e, slip: byId.get(e.id)!, no: nos[e.id] }));
       if (items.length) setPrintSlips(items);
     } finally {
       setBatchLoading(false);
@@ -455,8 +488,10 @@ export default function Payslip({ period: initialPeriod, periods, onPeriodChange
             {t('pay.thisWeek')}
           </button>
           <input
+            ref={dateBoxRef}
             type="date"
             value={dateInput}
+            onBlur={() => period && setDateInput(period.startDate)}
             onChange={(e) => {
               setDateInput(e.target.value);
               goToDate(e.target.value);
@@ -557,12 +592,13 @@ export default function Payslip({ period: initialPeriod, periods, onPeriodChange
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          {loadedSelected.map(({ emp, slip }) => (
+          {loadedSelected.map(({ emp, slip, no }) => (
             <SlipCard
               key={emp.id}
               emp={emp}
               slip={slip}
               period={period}
+              no={no}
               onOpen={(lineKey) => setDetail({ empId: emp.id, lineKey })}
             />
           ))}
@@ -586,8 +622,8 @@ export default function Payslip({ period: initialPeriod, periods, onPeriodChange
           <div className="slip-print">
             {chunk(printSlips, 4).map((page, pi) => (
               <div className="slip-page" key={pi}>
-                {page.map(({ emp: e, slip: s }) => (
-                  <SlipCard key={e.id} emp={e} slip={s} period={period} compact />
+                {page.map(({ emp: e, slip: s, no }) => (
+                  <SlipCard key={e.id} emp={e} slip={s} period={period} no={no} compact />
                 ))}
               </div>
             ))}
