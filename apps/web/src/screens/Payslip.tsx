@@ -210,6 +210,11 @@ function SlipCard({
             <b>{peso(slip.netPay)}</b>
           )}
         </div>
+        {/* 13th month pay accrued this period = Basic / 12 (not part of Net Pay) */}
+        <div className="thirteenth">
+          <span>{t('slip.13th')}</span>
+          <b>{peso(Math.round(((slip.earnings.find((l) => l.key === 'basic')?.amount ?? 0) / 12) * 100) / 100)}</b>
+        </div>
       </div>
     </div>
   );

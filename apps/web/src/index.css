@@ -228,7 +228,8 @@ input.in:focus {
 }
 
 .slip .slip-header .slip-no b {
-  font-size: 15px;
+  font-size: 37.5px; /* 2.5× */
+  line-height: 1;
   color: #fff;
   margin-left: 4px;
 }
@@ -279,6 +280,20 @@ input.in:focus {
 .slip .net b {
   font-size: 20px;
   color: var(--green);
+}
+
+.slip .thirteenth {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  padding: 6px 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.slip .thirteenth b {
+  color: #1f2937;
 }
 
 .steps {
@@ -383,7 +398,8 @@ input.in:focus {
     font-size: 8px;
   }
   .slip-compact .slip-header .slip-no b {
-    font-size: 12px;
+    font-size: 30px; /* 2.5× */
+    line-height: 1;
   }
   .slip-compact .slip-body {
     padding: 6px 10px;
@@ -408,6 +424,11 @@ input.in:focus {
   }
   .slip-compact .net b {
     font-size: 14px;
+  }
+  .slip-compact .thirteenth {
+    margin-top: 3px;
+    padding: 2px 10px;
+    font-size: 8.5px;
   }
 }
 

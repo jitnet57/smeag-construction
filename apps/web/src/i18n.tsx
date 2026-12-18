@@ -890,6 +890,7 @@ const DICT = {
   'slip.gross': { en: 'Gross', ko: '총지급 (Gross)' },
   'slip.totalDeduct': { en: 'Total Deductions', ko: '공제 합계' },
   'slip.netPay': { en: 'NET PAY', ko: '실지급액 (NET PAY)' },
+  'slip.13th': { en: '13th Month (Basic ÷ 12)', ko: '13월급 (Basic ÷ 12)' },
 
   // --- Employees ------------------------------------------------------------
   'emp.searchPlaceholder': { en: '🔍 Search name', ko: '🔍 이름 검색' },
