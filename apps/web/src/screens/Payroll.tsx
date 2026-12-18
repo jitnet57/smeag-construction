@@ -577,6 +577,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                 <th>#</th>
                 <th className="freeze-col">{t('pay.thName')}</th>
                 <th>{t('pay.thPosition')}</th>
+                <th className="text-right">{t('pay.thNet')}</th>
                 <th className="text-center">{t('pay.thWorkDays')}</th>
                 <th className="text-right">{t('pay.thDailyRate')}</th>
                 <th className="text-right">{t('pay.thBasic')}</th>
@@ -610,7 +611,6 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                 <th className="text-right">{t('pay.thCanteen')}</th>
                 <th className="text-right">{t('pay.thAdjustment')}</th>
                 <th className="text-right">{t('pay.thAdjustmentDeduct')}</th>
-                <th className="text-right">{t('pay.thNet')}</th>
                 <th className="text-right" title="Basic Pay / 12">{t('pay.th13th')}</th>
               </tr>
             </thead>
@@ -643,6 +643,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                     )}
                   </td>
                   <td>{empMap.get(slip.employeeId)?.position ?? 'SKILLED'}</td>
+                  <td className="text-right font-bold whitespace-nowrap">₱ {slip.netPay.toLocaleString()}</td>
                   <td className="text-center">{slip.workedDays}</td>
                   <td className="text-right">
                     {(lineRate(slip, 'basic') || (empMap.get(slip.employeeId)?.ratePerDay ?? 0)).toLocaleString()}
@@ -812,14 +813,13 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                       placeholder="0"
                     />
                   </td>
-                  <td className="text-right font-bold">
-                    ₱ {slip.netPay.toLocaleString()}
-                  </td>
                   <td className="text-right">{thirteenth(slip).toLocaleString()}</td>
                 </tr>
               ))}
               <tr className="totrow">
-                <td colSpan={6}>{t('pay.total')} ({totals.employees}{t('pay.totalUnit')})</td>
+                <td colSpan={3}>{t('pay.total')} ({totals.employees}{t('pay.totalUnit')})</td>
+                <td className="text-right whitespace-nowrap">₱ {totals.netPay.toLocaleString()}</td>
+                <td colSpan={3}></td>
                 <td className="text-right">₱ {totals.ot.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.night.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.specialHol.toLocaleString()}</td>
@@ -836,7 +836,6 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                 <td className="text-right">₱ {totals.canteen.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.adjPlus.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.adjMinus.toLocaleString()}</td>
-                <td className="text-right">₱ {totals.netPay.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.thirteenth.toLocaleString()}</td>
               </tr>
             </tbody>
