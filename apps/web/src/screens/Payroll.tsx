@@ -228,6 +228,9 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
   // negative on the slip; shown positive here like its input column).
   const dl = (p: PayslipResult, key: string) =>
     Math.abs(p.deductions.find((x) => x.key === key)?.amount ?? 0);
+  // 13th month pay accrued this period: Basic Pay / 12 (shown only; not added to Net).
+  const thirteenth = (p: PayslipResult) =>
+    r2((p.earnings.find((x) => x.key === 'basic')?.amount ?? 0) / 12);
   // Calculate totals (over the filtered set so they match the visible rows)
   const totals = filteredSlips.reduce(
     (acc, p) => ({
@@ -252,6 +255,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
       canteen: r2(acc.canteen + dl(p, 'canteen')),
       adjPlus: r2(acc.adjPlus + dl(p, 'adjustment')),
       adjMinus: r2(acc.adjMinus + dl(p, 'adjustmentDeduction')),
+      thirteenth: r2(acc.thirteenth + thirteenth(p)),
     }),
     {
       employees: 0,
@@ -273,6 +277,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
       canteen: 0,
       adjPlus: 0,
       adjMinus: 0,
+      thirteenth: 0,
     }
   );
 
@@ -344,6 +349,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
       'Adjustment',
       'Adjustment Deduction',
       'Net',
+      '13th Month',
     ];
     const body = displayData.map((slip) => {
       const e = empMap.get(slip.employeeId);
@@ -372,6 +378,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
         dl(slip, 'adjustment'),
         dl(slip, 'adjustmentDeduction'),
         slip.netPay,
+        thirteenth(slip),
       ];
     });
     const totalRow = [
@@ -399,6 +406,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
       totals.adjPlus,
       totals.adjMinus,
       totals.netPay,
+      totals.thirteenth,
     ];
     const crewTag = selectedCrew === ALL_CREWS ? 'all' : selectedCrew;
     const fname = `payroll_${period?.startDate ?? ''}_${crewTag}.csv`;
@@ -603,6 +611,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                 <th className="text-right">{t('pay.thAdjustment')}</th>
                 <th className="text-right">{t('pay.thAdjustmentDeduct')}</th>
                 <th className="text-right">{t('pay.thNet')}</th>
+                <th className="text-right" title="Basic Pay / 12">{t('pay.th13th')}</th>
               </tr>
             </thead>
             <tbody>
@@ -806,6 +815,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                   <td className="text-right font-bold">
                     ₱ {slip.netPay.toLocaleString()}
                   </td>
+                  <td className="text-right">{thirteenth(slip).toLocaleString()}</td>
                 </tr>
               ))}
               <tr className="totrow">
@@ -827,6 +837,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
                 <td className="text-right">₱ {totals.adjPlus.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.adjMinus.toLocaleString()}</td>
                 <td className="text-right">₱ {totals.netPay.toLocaleString()}</td>
+                <td className="text-right">₱ {totals.thirteenth.toLocaleString()}</td>
               </tr>
             </tbody>
           </table>
