@@ -198,6 +198,15 @@ export default function Crews(): JSX.Element {
     }
   };
 
+  // Read-only member list of one crew ("View").
+  const [view, setView] = useState<{ crew: Crew; showInactive: boolean } | null>(null);
+  const viewMembers = view
+    ? employees
+        .filter((e) => e.crewId === view.crew.id && (view.showInactive || e.active))
+        .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
+    : [];
+  const viewCount = view ? countOf(view.crew.id) : { active: 0, total: 0 };
+
   const inputCls = 'w-full rounded-lg border border-line px-3 py-2 text-sm';
   const editable = api.canEditCrews;
 
@@ -341,6 +350,75 @@ export default function Crews(): JSX.Element {
         </div>
       )}
 
+      {view && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setView(null)}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl bg-white p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center gap-2">
+              <h3 className="flex-1 text-base font-bold text-dark">
+                {t('crew.membersTitle').replace('{name}', view.crew.name)}{' '}
+                <span className="text-sm font-normal text-muted">({viewCount.active})</span>
+              </h3>
+              {viewCount.total > viewCount.active && (
+                <label className="flex items-center gap-1.5 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={view.showInactive}
+                    onChange={(e) => setView({ ...view, showInactive: e.target.checked })}
+                  />
+                  {t('crew.showInactive').replace('{n}', String(viewCount.total - viewCount.active))}
+                </label>
+              )}
+            </div>
+            <div className="overflow-auto">
+              {viewMembers.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted">{t('crew.noMembers')}</p>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th className="text-right">#</th>
+                      <th>{t('emp.thName')}</th>
+                      <th>{t('emp.thNickname')}</th>
+                      <th>{t('emp.thPosition')}</th>
+                      <th className="text-right">{t('emp.thDailyRate')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {viewMembers.map((e, i) => (
+                      <tr key={e.id} className={e.active ? '' : 'text-muted'}>
+                        <td className="text-right">{i + 1}</td>
+                        <td>
+                          {e.name}
+                          {!e.active && (
+                            <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-xs">
+                              {t('crew.inactive')}
+                            </span>
+                          )}
+                        </td>
+                        <td>{e.nickname || '—'}</td>
+                        <td>{e.position}</td>
+                        <td className="text-right">{e.ratePerDay.toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <div className="mt-4 flex justify-end">
+              <button className="rounded-lg border border-line px-4 py-2 text-sm" onClick={() => setView(null)}>
+                {t('photo.close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {login && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
@@ -417,7 +495,7 @@ export default function Crews(): JSX.Element {
                 <th>{t('crew.foreman')}</th>
                 <th className="text-right">{t('crew.workers')}</th>
                 {isAdmin && <th>{t('crew.code')}</th>}
-                {editable && <th className="text-center">{t('emp.thActions')}</th>}
+                <th className="text-center">{t('emp.thActions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -473,9 +551,16 @@ export default function Crews(): JSX.Element {
                         )}
                       </td>
                     )}
-                    {editable && (
-                      <td className="text-center">
-                        <div className="flex items-center justify-center gap-1.5">
+                    <td className="text-center">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          onClick={() => setView({ crew: c, showInactive: false })}
+                          className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-primary hover:bg-gray-50"
+                        >
+                          {t('crew.view')}
+                        </button>
+                        {editable && (
+                          <>
                           <button
                             onClick={() =>
                               setWorker({ crew: c, name: '', nickname: '', position: 'SKILLED', rate: '582' })
@@ -498,9 +583,10 @@ export default function Crews(): JSX.Element {
                               {t('emp.delete')}
                             </button>
                           )}
-                        </div>
-                      </td>
-                    )}
+                          </>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 );
               })}
