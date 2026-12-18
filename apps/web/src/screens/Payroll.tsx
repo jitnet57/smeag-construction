@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { PayPeriod, PayslipResult, Employee } from '@brightem/shared';
-import { weeklyPeriodFor } from '@brightem/shared';
+import { isCustomPeriod, periodForRange, weeklyPeriodFor } from '@brightem/shared';
 import { api } from '../api';
+import PeriodRangeBoxes from '../components/PeriodRangeBoxes';
 import { onDataChanged } from '../offline';
 import { useI18n } from '../i18n';
 import { downloadCsv } from '../lib/csv';
@@ -35,14 +36,6 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
   useEffect(() => {
     setPeriod((cur) => cur ?? initialPeriod);
   }, [initialPeriod]);
-  const [dateInput, setDateInput] = useState(initialPeriod?.startDate ?? '');
-  // The date box shows the week's start, except while it is being typed in:
-  // snapping it mid-typing would change the month / day under the cursor.
-  const dateBoxRef = useRef<HTMLInputElement>(null);
-  const dateBoxFocused = () => !!dateBoxRef.current && document.activeElement === dateBoxRef.current;
-  useEffect(() => {
-    if (period && !dateBoxFocused()) setDateInput(period.startDate);
-  }, [period]);
   const onPeriodChangeRef = useRef(onPeriodChange);
   onPeriodChangeRef.current = onPeriodChange;
   useEffect(() => {
@@ -53,10 +46,8 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
 
   // Go to the Friday–Thursday pay week containing `date`. Uses the stored
   // period when it exists, otherwise opens it first.
-  // Only the latest jump counts: typing a date fires a change per segment
-  // (year / month / day), and an earlier jump still waiting on ensurePeriod
-  // must not land after a later one. Once the date box is left it shows
-  // the shown week's start again (onBlur).
+  // Only the latest jump counts: an earlier jump still waiting on
+  // ensurePeriod must not land after a later one.
   const goSeqRef = useRef(0);
   const goToDate = useCallback(
     async (date: string) => {
@@ -76,7 +67,26 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
       }
       if (seq !== goSeqRef.current) return;
       setPeriod(next);
-      if (!dateBoxFocused()) setDateInput(next.startDate);
+    },
+    [periods]
+  );
+  // Open the period start..cut-off chosen in the Start / Cut-off boxes: the
+  // Friday–Thursday week when it is exactly one, otherwise a custom period.
+  const goToRange = useCallback(
+    async (start: string, end: string) => {
+      const seq = ++goSeqRef.current;
+      const want = periodForRange(start, end);
+      const known = periods.find((p) => p.id === want.id);
+      let next: PayPeriod = known ?? want;
+      if (!known) {
+        try {
+          next = await api.ensurePeriod(want);
+        } catch {
+          next = want;
+        }
+      }
+      if (seq !== goSeqRef.current) return;
+      setPeriod(next);
     },
     [periods]
   );
@@ -90,7 +100,7 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
 
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const isThisWeek = !!period && period.startDate <= today && today <= period.endDate;
+  const isThisWeek = !!period && !isCustomPeriod(period) && period.startDate <= today && today <= period.endDate;
 
   // ← / → move a week, unless the user is typing in a field.
   useEffect(() => {
@@ -453,20 +463,8 @@ export default function Payroll({ period: initialPeriod, periods, onOpenOt, onOp
           >
             {t('pay.thisWeek')}
           </button>
-          <input
-            ref={dateBoxRef}
-            type="date"
-            value={dateInput}
-            onBlur={() => period && setDateInput(period.startDate)}
-            onChange={(e) => {
-              setDateInput(e.target.value);
-              goToDate(e.target.value);
-            }}
-            className="border-l border-line pl-2 ml-1 py-1 text-sm bg-transparent"
-            title={t('pay.jumpToDate')}
-            aria-label={t('pay.jumpToDate')}
-          />
         </div>
+        <PeriodRangeBoxes period={period} onApply={goToRange} />
 
         <select
           value={selectedCrew}

@@ -417,19 +417,46 @@ export function weeklyPeriodFor(date: string): PayPeriod {
   const dow = new Date(date + "T00:00:00Z").getUTCDay(); // 0 Sun … 5 Fri
   const start = addDays(date, -((dow - 5 + 7) % 7));
   const end = addDays(start, 6);
-  const payDate = addDays(end, 2);
+  const label = periodLabel(start, end);
+  const id = label.replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return { id, label, startDate: start, endDate: end, payDate: addDays(end, 2), status: "open" };
+}
+
+/** "JUNE 19-25, 2026" style label for start..end (YYYY-MM-DD). */
+export function periodLabel(start: string, end: string): string {
   const [sy, sm, sd] = start.split("-").map(Number);
   const [ey, em, ed] = end.split("-").map(Number);
   const S = MONTHS[sm - 1];
   const E = MONTHS[em - 1];
-  const label =
-    sm === em
-      ? `${S} ${sd}-${ed}, ${sy}`
-      : sy === ey
-        ? `${S} ${sd} - ${E} ${ed}, ${sy}`
-        : `${S} ${sd}, ${sy} - ${E} ${ed}, ${ey}`;
-  const id = label.replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return { id, label, startDate: start, endDate: end, payDate, status: "open" };
+  return sy === ey && sm === em
+    ? `${S} ${sd}-${ed}, ${sy}`
+    : sy === ey
+      ? `${S} ${sd} - ${E} ${ed}, ${sy}`
+      : `${S} ${sd}, ${sy} - ${E} ${ed}, ${ey}`;
+}
+
+// Pay periods with a chosen start date and cut-off date (Payroll / Payslip).
+// When start..end is exactly a Friday–Thursday week this is that week;
+// otherwise it is a separate period whose id starts with "CUSTOM-", kept out
+// of the app's week list so Attendance and "this week" never land on it.
+export const CUSTOM_PERIOD_PREFIX = "CUSTOM-";
+
+export function periodForRange(start: string, end: string): PayPeriod {
+  const wk = weeklyPeriodFor(start);
+  if (wk.startDate === start && wk.endDate === end) return wk;
+  const label = periodLabel(start, end);
+  return {
+    id: CUSTOM_PERIOD_PREFIX + start + "-" + end,
+    label,
+    startDate: start,
+    endDate: end,
+    payDate: addDays(end, 2),
+    status: "open",
+  };
+}
+
+export function isCustomPeriod(p: { id: string }): boolean {
+  return p.id.startsWith(CUSTOM_PERIOD_PREFIX);
 }
 
 // ============================================================================

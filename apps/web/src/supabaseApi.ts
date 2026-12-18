@@ -12,7 +12,7 @@
 //   VITE_SUPABASE_ANON_KEY  = <anon public key>
 // ============================================================================
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { DEFAULT_CONFIG, weeklyPeriodFor } from '@brightem/shared';
+import { DEFAULT_CONFIG, isCustomPeriod, weeklyPeriodFor } from '@brightem/shared';
 import type {
   Employee,
   Position,
@@ -279,7 +279,8 @@ async function fetchPeriods(): Promise<PayPeriod[]> {
     .select('*')
     .order('start_date', { ascending: false });
   if (error) throw error;
-  return (data ?? []).map(toPeriod);
+  // Start date / cut-off date periods made on Payroll are opened by id only.
+  return (data ?? []).map(toPeriod).filter((p) => !isCustomPeriod(p));
 }
 
 async function periodById(id: string): Promise<PayPeriod | undefined> {
@@ -449,7 +450,7 @@ export const supabaseApi = {
     return fetchPeriods();
   },
 
-  /** Opens (if missing) the given pay week and returns the stored row. */
+  /** Opens (if missing) the given pay week, or start / cut-off period, and returns the stored row. */
   async ensurePeriod(p: PayPeriod): Promise<PayPeriod> {
     const { error } = await sb()
       .from('pay_periods')
