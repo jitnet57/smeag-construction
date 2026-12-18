@@ -4,6 +4,7 @@ import { api } from '../api';
 import { authApi, phoneLast4, useAuth } from '../auth';
 import type { Account } from '../auth';
 import { useI18n } from '../i18n';
+import { useEmployeeFields } from '../lib/employeeFields';
 
 // Crew management: add a crew, rename it / set its foreman, delete an empty one.
 // The crew code (crews.id) is what worker tags show, so it is the name in
@@ -207,6 +208,18 @@ export default function Crews(): JSX.Element {
     : [];
   const viewCount = view ? countOf(view.crew.id) : { active: 0, total: 0 };
 
+  // One worker's info card, opened by clicking a row of the member list.
+  const [detail, setDetail] = useState<Employee | null>(null);
+  const { fields, label: fieldLabel } = useEmployeeFields();
+  const detailValue = (e: Employee, key: string, builtin: boolean): string => {
+    if (!builtin) return e.custom?.[key] || '—';
+    if (key === 'crewId') return crews.find((c) => c.id === e.crewId)?.name ?? e.crewId ?? '—';
+    const v = (e as unknown as Record<string, unknown>)[key];
+    if (v === undefined || v === null || v === '') return '—';
+    if (typeof v === 'number') return v.toLocaleString();
+    return String(v);
+  };
+
   const inputCls = 'w-full rounded-lg border border-line px-3 py-2 text-sm';
   const editable = api.canEditCrews;
 
@@ -391,10 +404,14 @@ export default function Crews(): JSX.Element {
                   </thead>
                   <tbody>
                     {viewMembers.map((e, i) => (
-                      <tr key={e.id} className={e.active ? '' : 'text-muted'}>
+                      <tr
+                        key={e.id}
+                        className={`cursor-pointer hover:bg-blue-50 ${e.active ? '' : 'text-muted'}`}
+                        onClick={() => setDetail(e)}
+                      >
                         <td className="text-right">{i + 1}</td>
                         <td>
-                          {e.name}
+                          <span className="text-primary underline-offset-2 hover:underline">{e.name}</span>
                           {!e.active && (
                             <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-xs">
                               {t('crew.inactive')}
@@ -412,6 +429,58 @@ export default function Crews(): JSX.Element {
             </div>
             <div className="mt-4 flex justify-end">
               <button className="rounded-lg border border-line px-4 py-2 text-sm" onClick={() => setView(null)}>
+                {t('photo.close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {detail && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setDetail(null)}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-md flex-col rounded-xl bg-white p-5 shadow-xl"
+            onClick={(ev) => ev.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start gap-3">
+              <div className="h-20 w-16 shrink-0 overflow-hidden rounded border border-line bg-gray-50">
+                {detail.photoUrl ? (
+                  <img src={detail.photoUrl} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="flex h-full items-center justify-center text-2xl text-muted">👤</span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-bold text-dark">{detail.name}</h3>
+                {detail.nickname && <div className="text-sm text-muted">{detail.nickname}</div>}
+                {!detail.active && (
+                  <span className="mt-1 inline-block rounded bg-gray-100 px-1.5 py-0.5 text-xs text-muted">
+                    {t('crew.inactive')}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="overflow-auto">
+              <table>
+                <tbody>
+                  {fields
+                    .filter((f) => f.visible && f.key !== 'photo' && f.key !== 'name')
+                    .map((f) => (
+                      <tr key={f.key}>
+                        <th className="w-2/5 whitespace-nowrap bg-transparent text-left text-xs font-semibold text-muted">
+                          {fieldLabel(f)}
+                        </th>
+                        <td>{detailValue(detail, f.key, f.builtin)}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-4 flex justify-end">
+              <button className="rounded-lg border border-line px-4 py-2 text-sm" onClick={() => setDetail(null)}>
                 {t('photo.close')}
               </button>
             </div>
