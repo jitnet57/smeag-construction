@@ -221,6 +221,7 @@ const DICT = {
   'att.gpsRetry': { en: 'Try again', ko: '다시 확인' },
   'att.gpsUnlockToday': { en: 'Unlock GPS for today', ko: '오늘 GPS 잠금 해제' },
   'att.gpsUnlockedBanner': { en: 'GPS check is off for today (unlocked by {by}): attendance buttons work without location. It locks again tomorrow.', ko: '오늘은 GPS 확인이 꺼져 있습니다({by} 해제): 위치 없이도 출결 버튼을 쓸 수 있습니다. 내일 자동으로 다시 잠깁니다.' },
+  'set.gpsLockedNow': { en: 'GPS check is on: attendance buttons need the phone\'s location.', ko: 'GPS 확인이 켜져 있습니다: 출결 버튼은 휴대폰 위치가 있어야 작동합니다.' },
   'att.gpsLockAgain': { en: 'Lock GPS again', ko: 'GPS 다시 잠금' },
   'att.gpsLockConfirm': { en: 'Turn the GPS check back on for today? Phones with location off will be locked again.', ko: '오늘 GPS 확인을 다시 켤까요? 위치가 꺼진 휴대폰은 다시 잠깁니다.' },
   'att.gpsTooFarServer': { en: 'Not saved: this phone was too far from the site.', ko: '저장되지 않았습니다: 현장에서 너무 멀리 떨어져 있습니다.' },

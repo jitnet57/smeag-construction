@@ -24,7 +24,7 @@ import type {
 } from '@brightem/shared';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { setAttendanceTimes, manilaNow } from '../auth';
+import { setAttendanceTimes, manilaNow, useAuth, canOverrideTimes } from '../auth';
 import { readGps } from '../lib/geo';
 
 // 17.25 → "17:15"
@@ -48,6 +48,8 @@ export default function Settings() {
   const { t } = useI18n();
   const [config, setConfig] = useState<PayrollConfig | null>(null);
   const [siteReading, setSiteReading] = useState(false);
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const { session } = useAuth();
   const [siteAcc, setSiteAcc] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -237,8 +239,12 @@ export default function Settings() {
     }
     setSaving(true);
     try {
+      // The GPS unlock is switched on its own (Attendance / this panel): keep
+      // the value saved on the server, not the one this page loaded.
+      const live = await api.getConfig().catch(() => null);
       const next = {
         ...config,
+        gpsUnlock: live ? live.gpsUnlock ?? null : config.gpsUnlock ?? null,
         attendanceTimes: attendanceTimesOf(config),
         attendanceSchedules: attendanceSchedulesOf(config),
         skills: finalSkills,
@@ -604,6 +610,31 @@ export default function Settings() {
           {t('set.siteTitle')}
         </h3>
         <div className="note mb-3">{t('set.siteNote')}</div>
+        {canOverrideTimes(session) && (() => {
+          const unlocked = config.gpsUnlock?.date === manilaNow().date;
+          const toggle = async (unlock: boolean) => {
+            if (!unlock && !confirm(t('att.gpsLockConfirm'))) return;
+            setGpsBusy(true);
+            try {
+              await api.setGpsUnlock(unlock);
+              setConfig((c) => c && { ...c, gpsUnlock: unlock ? { date: manilaNow().date, by: session?.displayName } : null });
+            } catch (e) {
+              alert(String((e as Error)?.message ?? e));
+            } finally {
+              setGpsBusy(false);
+            }
+          };
+          return (
+            <div className={`flex flex-wrap items-center gap-2 text-sm font-bold rounded-lg px-3 py-2 mb-3 ${unlocked ? 'bg-amber-50 text-amber-800' : 'bg-gray-50 text-dark'}`}>
+              {unlocked
+                ? <>🔓 {t('att.gpsUnlockedBanner').replace('{by}', config.gpsUnlock?.by ?? '—')}</>
+                : <>🔒 {t('set.gpsLockedNow')}</>}
+              <button className={`btn ${unlocked ? 'ghost' : ''} !py-1 !px-2 text-xs`} disabled={gpsBusy} onClick={() => toggle(!unlocked)}>
+                {unlocked ? `🔒 ${t('att.gpsLockAgain')}` : `🔓 ${t('att.gpsUnlockToday')}`}
+              </button>
+            </div>
+          );
+        })()}
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
