@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { PayPeriod, AttendanceRecord, Employee, AttendancePhoto, AttendancePhotoKind, GpsFix, SiteLocation } from '@brightem/shared';
-import { readGps, watchGps, withDistance, insideSite, siteOf } from '../lib/geo';
+import { readGps, watchGps, withDistance, insideSite, siteOf, stateAfterError } from '../lib/geo';
 import type { GpsState, GpsError } from '../lib/geo';
 import { api } from '../api';
 import { onDataChanged } from '../offline';
@@ -295,7 +295,8 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
   // Worker whose check-in / check-out is waiting for a GPS reading.
   const [gpsWaiting, setGpsWaiting] = useState<string | null>(null);
   // GPS of this phone, watched while the page is open: every attendance button
-  // (check-in / out, lunch, OT, night shift) is off unless GPS is on.
+  // (check-in / out, lunch, OT, night shift) is off when location is not
+  // allowed. A weak signal keeps them on; the tap itself needs a GPS reading.
   const [gpsState, setGpsState] = useState<GpsState>('checking');
   const lastFixRef = useRef<{ fix: GpsFix; at: number } | null>(null);
   const [gpsRetry, setGpsRetry] = useState(0);
@@ -304,12 +305,11 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
       lastFixRef.current = { fix, at: Date.now() };
       setGpsState('ok');
     };
-    // A timeout only means no new reading yet (weak signal): the state stays.
-    // Location turned off / not allowed turns every button off.
+    // No new reading (weak signal) keeps the buttons on; location not allowed
+    // turns every button off.
     const onErr = (err: GpsError) => {
-      if (err === 'timeout') return;
-      lastFixRef.current = null;
-      setGpsState(err === 'denied' ? 'denied' : 'off');
+      if (err === 'denied' || err === 'unsupported') lastFixRef.current = null;
+      setGpsState((cur) => stateAfterError(cur, err));
     };
     let stop = watchGps(onFix, onErr);
     // Location turned back on / allowed again, or the page shown again: restart.
@@ -474,7 +474,7 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
   // GPS check turned off for today by Carlo / an admin (Unlock GPS for today):
   // the buttons work with location off or blocked, and no distance limit.
   const gpsUnlocked = gpsUnlock?.date === now.date;
-  const gpsOk = gpsState === 'ok' || gpsUnlocked;
+  const gpsOk = gpsState === 'ok' || gpsState === 'weak' || gpsUnlocked;
   const [gpsUnlockBusy, setGpsUnlockBusy] = useState(false);
   const toggleGpsUnlock = async (unlock: boolean) => {
     if (!unlock && !confirm(t('att.gpsLockConfirm'))) return;
@@ -706,8 +706,8 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
       try {
         fix = withDistance(await readGps(), site);
       } catch (e) {
-        setGpsState(e === 'denied' ? 'denied' : 'off');
-        alert(t(e === 'denied' ? 'att.gpsDenied' : 'att.gpsOff'));
+        setGpsState((cur) => stateAfterError(cur, e as GpsError));
+        alert(t(e === 'denied' ? 'att.gpsDenied' : e === 'unsupported' ? 'att.gpsOff' : 'att.gpsWeak'));
         return;
       } finally {
         setGpsWaiting(null);
@@ -1078,10 +1078,10 @@ export default function Attendance({ period, periods = [], onToday }: Props) {
           </div>
         )}
         {isToday && !gpsUnlocked && (gpsState !== 'ok' || override) && (
-          <div className={`flex flex-wrap items-center gap-2 text-sm font-bold rounded-lg px-3 py-2 mb-3 ${gpsState !== 'ok' ? 'bg-red-50 text-red-700' : 'bg-gray-50 text-muted'}`}>
-            {gpsState !== 'ok' && <>📍 {t(gpsState === 'denied' ? 'att.gpsDenied' : gpsState === 'checking' ? 'att.gpsChecking' : 'att.gpsOff')}</>}
+          <div className={`flex flex-wrap items-center gap-2 text-sm font-bold rounded-lg px-3 py-2 mb-3 ${gpsState === 'ok' ? 'bg-gray-50 text-muted' : gpsState === 'weak' ? 'bg-amber-50 text-amber-800' : 'bg-red-50 text-red-700'}`}>
+            {gpsState !== 'ok' && <>📍 {t(gpsState === 'denied' ? 'att.gpsDenied' : gpsState === 'weak' ? 'att.gpsWeak' : gpsState === 'checking' ? 'att.gpsChecking' : 'att.gpsOff')}</>}
             {gpsState !== 'ok' && gpsState !== 'checking' && (
-              <button className="btn ghost !py-1 !px-2 text-xs" onClick={() => { setGpsState('checking'); setGpsRetry((n) => n + 1); }}>
+              <button className="btn ghost !py-1 !px-2 text-xs" onClick={() => { setGpsState((cur) => (cur === 'weak' ? cur : 'checking')); setGpsRetry((n) => n + 1); }}>
                 {t('att.gpsRetry')}
               </button>
             )}

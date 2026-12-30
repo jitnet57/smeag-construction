@@ -4,8 +4,21 @@
 import type { GpsFix, SiteLocation } from '@brightem/shared';
 
 export type GpsError = 'unsupported' | 'denied' | 'unavailable' | 'timeout';
-/** GPS on this phone: on, still looking, off / no signal, or not allowed. */
-export type GpsState = 'checking' | 'ok' | 'off' | 'denied';
+/** GPS on this phone: on, still looking, no signal right now, not supported, or not allowed. */
+export type GpsState = 'checking' | 'ok' | 'weak' | 'off' | 'denied';
+
+/**
+ * The page's GPS state after an error. No reading (weak signal, or location
+ * off: browsers report both the same way) is 'weak', which keeps the buttons
+ * on: every tap still needs a real reading before the camera opens. A watcher
+ * timeout while GPS was fine changes nothing.
+ */
+export function stateAfterError(cur: GpsState, err: GpsError): GpsState {
+  if (err === 'denied') return 'denied';
+  if (err === 'unsupported') return 'off';
+  if (err === 'timeout' && cur === 'ok') return 'ok';
+  return 'weak';
+}
 
 /** Metres between two points (haversine). */
 export function distanceM(aLat: number, aLng: number, bLat: number, bLng: number): number {

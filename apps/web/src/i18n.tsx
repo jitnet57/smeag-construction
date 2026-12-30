@@ -220,6 +220,7 @@ const DICT = {
   },
   'att.alreadyCheckedIn': { en: 'Already checked in today.', ko: '오늘은 이미 체크인했습니다.' },
   'att.gpsOff': { en: 'GPS (Location) is off: attendance buttons (check in/out, lunch, OT, night) are disabled. Turn on Location on this phone.', ko: 'GPS(위치)가 꺼져 있어 출결 버튼(체크인·아웃, 점심, OT, 야간)을 쓸 수 없습니다. 휴대폰 위치를 켜 주세요.' },
+  'att.gpsWeak': { en: 'No GPS signal right now. Check that Location is on, move to an open area, then press the button again.', ko: '지금 GPS 신호가 잡히지 않습니다. 휴대폰 위치가 켜져 있는지 확인하고, 트인 곳으로 이동해 버튼을 다시 눌러 주세요.' },
   'att.gpsDenied': { en: 'Location permission is blocked. Allow Location for this site in the browser settings, then try again.', ko: '위치 권한이 차단되어 있습니다. 브라우저 설정에서 이 사이트의 위치 권한을 허용한 뒤 다시 눌러 주세요.' },
   'att.gpsTooFar': { en: 'You are {d} m from the site. Attendance works only within {r} m.', ko: '현장에서 {d}m 떨어져 있습니다. 현장 {r}m 이내에서만 출결 버튼을 쓸 수 있습니다.' },
   'att.gpsChecking': { en: 'Checking GPS… Buttons turn on when the location is found.', ko: 'GPS 확인 중… 위치가 잡히면 버튼이 켜집니다.' },
